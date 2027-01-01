@@ -1,6 +1,6 @@
 import "./forceWebEnv.mjs";
 import {
-  AutoTokenizer,
+  PreTrainedTokenizer,
   Qwen3_5ForCausalLM,
   TextStreamer,
   env,
@@ -8,7 +8,7 @@ import {
 import { gunzipSync } from "fflate";
 import wasmGzip from "../.build/ort-wasm-simd-threaded.jsep.wasm.gz";
 import factorySource from "../.build/ort-wasm-simd-threaded.jsep.mjs.txt";
-import { MODEL, MODEL_URL_PREFIX } from "./model.mjs";
+import { MODEL, MODEL_URL_PREFIX, modelFileUrl } from "./model.mjs";
 
 const scope = self;
 let tokenizer = null;
@@ -128,6 +128,49 @@ function progress(message, phase) {
   }
 }
 
+// Transformers.js 4.3.2 calls get_tokenizer_files(modelId) without forwarding
+// its options, so AutoTokenizer.from_pretrained asks for main even when a
+// revision is supplied. Load the two tokenizer JSON files directly instead.
+// Both the fetch and the cache key use the pinned commit URL. This also keeps
+// the cache-only path working: the guard answers these requests from Cache
+// Storage after the modal is reopened, without network access.
+async function fetchPinnedTokenizerJSON(file) {
+  const url = modelFileUrl(file);
+  post({
+    type: "progress",
+    phase: "tokenizer",
+    status: "download",
+    file,
+  });
+  const response = await fetch(url);
+  if (!response.ok) {
+    throw new Error(`Tokenizer-Download fehlgeschlagen (${response.status}): ${file}`);
+  }
+  if (allowModelDownload && typeof caches !== "undefined") {
+    const cache = await caches.open(MODEL.cacheName);
+    const text = await response.text();
+    await cache.put(
+      url,
+      new Response(text, {
+        headers: { "content-type": "application/json" },
+      }),
+    );
+    return JSON.parse(text);
+  }
+  return response.json();
+}
+
+async function loadPinnedTokenizer() {
+  const [tokenizerJSON, tokenizerConfig] = await Promise.all([
+    fetchPinnedTokenizerJSON("tokenizer.json"),
+    fetchPinnedTokenizerJSON("tokenizer_config.json"),
+  ]);
+  // At the pinned revision tokenizer_class is "TokenizersBackend". That is
+  // not an AutoTokenizer export, so AutoTokenizer itself falls back to
+  // PreTrainedTokenizer for this model.
+  return new PreTrainedTokenizer(tokenizerJSON, tokenizerConfig);
+}
+
 async function ensureLoaded(canDownload) {
   if (model && tokenizer) return;
   if (loading) return loading;
@@ -135,10 +178,7 @@ async function ensureLoaded(canDownload) {
     allowModelDownload = canDownload;
     try {
       if (!tokenizer) {
-        tokenizer = await AutoTokenizer.from_pretrained(MODEL.repo, {
-          revision: MODEL.revision,
-          progress_callback: (message) => progress(message, "tokenizer"),
-        });
+        tokenizer = await loadPinnedTokenizer();
         post({ type: "progress", phase: "tokenizer", status: "ready" });
       }
       if (!model) {

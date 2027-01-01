@@ -56,3 +56,11 @@ npm run build
 The build bundles the worker and gzip-compresses the WebGPU ONNX runtime wasm
 into `main.js`. The release files are `main.js`, `manifest.json`, `styles.css`,
 plus `checksums.sha256`.
+
+### Pinned tokenizer loading
+
+Transformers.js 4.3.2 omits the revision in its tokenizer metadata lookup, so
+`AutoTokenizer.from_pretrained(..., { revision })` requests the mutable `main`
+branch. The worker therefore loads `tokenizer.json` and `tokenizer_config.json`
+directly from the pinned commit URL (`modelFileUrl`) and caches them under that
+exact URL. This keeps every downloaded byte on the tested revision.
