@@ -119,3 +119,14 @@ that weight in the wasm heap and on the GPU, exhausting iOS memory. The worker
 therefore sets `optimization.disable_specified_optimizers: "ConstantFolding"`
 in the session options. This follows onnxruntime issue
 https://github.com/microsoft/onnxruntime/issues/33793.
+
+### OPFS-backed lazy external data
+
+Normally Transformers.js reads the whole 355 MB `.onnx_data` into a
+`Uint8Array` from Cache Storage before ORT creates the WebGPU session. The
+worker instead streams that file into an OPFS file once, then supplies ORT with
+a lazy `Uint8Array` whose `byteLength` and `subarray(begin, end)` read only the
+requested range from the OPFS file. `use_external_data_format: 0` with
+`session_options.externalData` makes Transformers.js use this view without
+loading the data file again. The approach follows transformers.js issue
+https://github.com/huggingface/transformers.js/issues/1827.

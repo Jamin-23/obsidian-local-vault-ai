@@ -23,6 +23,12 @@ export const MODEL_FILES = [
   "onnx/model_q4f16.onnx_data",
 ];
 
+export const MODEL_EXTERNAL_DATA = Object.freeze({
+  file: "onnx/model_q4f16.onnx_data",
+  name: "model_q4f16.onnx_data",
+  bytes: 355155968,
+});
+
 export const MODEL_URL_PREFIX =
   `https://huggingface.co/${MODEL.repo}/resolve/${MODEL.revision}/`;
 

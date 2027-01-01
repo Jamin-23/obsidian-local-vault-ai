@@ -11,18 +11,20 @@ import wasmGzip from "../.build/ort-wasm-simd-threaded.jsep.wasm.gz";
 import factorySource from "../.build/ort-wasm-simd-threaded.jsep.mjs.txt";
 import wasmJspiGzip from "../.build/ort-wasm-simd-threaded.jspi.wasm.gz";
 import factoryJspiSource from "../.build/ort-wasm-simd-threaded.jspi.mjs.txt";
-import { MODEL, MODEL_URL_PREFIX, modelFileUrl } from "./model.mjs";
+import { MODEL, MODEL_EXTERNAL_DATA, MODEL_URL_PREFIX, modelFileUrl } from "./model.mjs";
 
 const scope = self;
 let tokenizer = null;
 let model = null;
 let loading = null;
+let externalDataHandle = null;
 let allowModelDownload = false;
 let progressAt = 0;
 let progressTotal = 0;
 let webgpuLimitsSummary = "";
 let webgpuRuntimeSummary = "";
 let wasmMemorySummary = "";
+let externalDataSummary = "";
 let debugStage = "Start";
 
 function errorMessage(error) {
@@ -353,6 +355,109 @@ async function installLowMemoryWebGPUAdapter() {
     `requestAdapterPatch=${requestAdapterPatched ? "aktiv" : "nein"}`;
 }
 
+async function ensureOpfsExternalData(canDownload) {
+  if (externalDataHandle) return;
+  const expected = MODEL_EXTERNAL_DATA.bytes;
+  const root = await navigator.storage.getDirectory();
+  const dir = await root.getDirectoryHandle(
+    "local-vault-ai-" + MODEL.cacheName,
+    { create: true },
+  );
+  const fileHandle = await dir.getFileHandle(MODEL_EXTERNAL_DATA.name, { create: true });
+  let existingSize = -1;
+  try {
+    existingSize = (await fileHandle.getFile()).size;
+  } catch (_) {}
+  if (existingSize === expected) {
+    externalDataHandle = await fileHandle.createSyncAccessHandle();
+    externalDataSummary = `OPFS: ${expected} Bytes vorhanden`;
+    return;
+  }
+  debugStage = "OPFS: externe Daten werden geschrieben";
+  const handle = await fileHandle.createSyncAccessHandle();
+  try {
+    await handle.truncate(0);
+    let response = await (await caches.open(MODEL.cacheName)).match(
+      modelFileUrl(MODEL_EXTERNAL_DATA.file),
+    );
+    if (!response || !response.body) {
+      if (!canDownload) {
+        throw new Error("Externe Modelldaten weder im Cache noch in OPFS vorhanden.");
+      }
+      response = await fetch(modelFileUrl(MODEL_EXTERNAL_DATA.file));
+      if (!response.ok || !response.body) {
+        throw new Error(`Download der Modelldaten fehlgeschlagen (${response.status}).`);
+      }
+    }
+    const reader = response.body.getReader();
+    let offset = 0;
+    let lastPost = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value.byteLength) {
+        await handle.write(value, { at: offset });
+        offset += value.byteLength;
+        if (offset - lastPost >= 1024 * 1024 || offset === expected) {
+          lastPost = offset;
+          post({
+            type: "progress",
+            phase: "model",
+            file: MODEL_EXTERNAL_DATA.file,
+            progress: Math.min(100, Math.round((offset / expected) * 100)),
+            loaded: offset,
+            total: expected,
+          });
+        }
+      }
+    }
+    await handle.flush();
+    const actual = await handle.getSize();
+    if (offset !== expected || actual !== expected) {
+      throw new Error(
+        `Externe Modelldaten unvollständig: ${offset}/${expected} (OPFS ${actual}).`,
+      );
+    }
+    externalDataHandle = handle;
+    externalDataSummary = `OPFS: externe Daten ${actual} Bytes`;
+  } catch (error) {
+    try {
+      await handle.close();
+    } catch (_) {}
+    throw error;
+  }
+}
+
+function lazyOpfsExternalData() {
+  const size = MODEL_EXTERNAL_DATA.bytes;
+  const data = new Uint8Array(0);
+  Object.defineProperties(data, {
+    byteLength: { get: () => size },
+    length: { get: () => size },
+    subarray: {
+      value(begin = 0, end = size) {
+        let start = Number(begin) || 0;
+        let stop = end === undefined ? size : Number(end);
+        if (start < 0) start = Math.max(size + start, 0);
+        if (stop < 0) stop = Math.max(size + stop, 0);
+        start = Math.max(0, Math.min(start, size));
+        stop = Math.max(start, Math.min(stop, size));
+        const out = new Uint8Array(stop - start);
+        if (out.byteLength) {
+          const read = externalDataHandle.read(out, { at: start });
+          if (read !== out.byteLength) {
+            throw new Error(
+              `OPFS-Lesefehler: ${read}/${out.byteLength} Bytes bei ${start}.`,
+            );
+          }
+        }
+        return out;
+      },
+    },
+  });
+  return data;
+}
+
 async function ensureLoaded(canDownload) {
   if (model && tokenizer) return;
   if (loading) return loading;
@@ -368,12 +473,18 @@ async function ensureLoaded(canDownload) {
       if (!model) {
         debugStage = "WebGPU-Adapter installieren";
         await installLowMemoryWebGPUAdapter();
+        await ensureOpfsExternalData(canDownload);
+        const externalData = lazyOpfsExternalData();
         debugStage = "from_pretrained startet";
         model = await AutoModelForCausalLM.from_pretrained(MODEL.repo, {
           revision: MODEL.revision,
           dtype: "q4f16",
           device: "webgpu",
-          session_options: WEBGPU_SESSION_OPTIONS,
+          use_external_data_format: 0,
+          session_options: {
+            ...WEBGPU_SESSION_OPTIONS,
+            externalData: [{ path: MODEL_EXTERNAL_DATA.name, data: externalData }],
+          },
           progress_callback: (message) => progress(message, "model"),
         });
         debugStage = "from_pretrained erfolgreich";
@@ -455,6 +566,7 @@ scope.onmessage = (event) => {
       const detailParts = [
         webgpuRuntimeSummary,
         wasmMemorySummary,
+        externalDataSummary,
         webgpuLimitsSummary,
       ].filter(Boolean);
       let stack = "";
