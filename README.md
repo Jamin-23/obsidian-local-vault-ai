@@ -162,3 +162,5 @@ v0.1.22 restores the normal retrieval window and adds forceCpuNodeNames for /lm_
 v0.1.23 also forces /model/layers.28/final_norm_layernorm/SkipLayerNorm to CPU alongside the final Slice and lm_head MatMul. This moves the GPU boundary one node earlier to test whether the persistent validation error sits after the final norm.
 
 v0.1.24 removes the CPU fallbacks and all four buffer cache mode overrides, returning to ORT defaults (storage bucket, uniform simple). The WebKit placeholder buffer is exactly one byte, matching the validation error: a destroyed buffer was still referenced. Caching instead of immediate wgpuBufferRelease should avoid that lifetime bug.
+
+v0.1.25 uses lazyRelease for all four WebGPU buffer cache types. This postpones wgpuBufferRelease until after submission, avoiding the destroyed-buffer placeholder error without retaining the very large default bucket cache that hung the run.

@@ -352,6 +352,10 @@ const WEBGPU_SESSION_OPTIONS = Object.freeze({
   executionProviders: [
     {
       name: "webgpu",
+      storageBufferCacheMode: "lazyRelease",
+      uniformBufferCacheMode: "lazyRelease",
+      queryResolveBufferCacheMode: "lazyRelease",
+      defaultBufferCacheMode: "lazyRelease",
     },
   ],
   enableMemPattern: false,

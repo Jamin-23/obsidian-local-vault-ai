@@ -1,7 +1,7 @@
 {
   "id": "local-vault-ai",
   "name": "Local Vault AI",
-  "version": "0.1.24",
+  "version": "0.1.25",
   "minAppVersion": "1.16.2",
   "description": "Answers questions from your vault with a small WebGPU LLM, fully on-device inside Obsidian.",
   "author": "Jamin",
