@@ -3,6 +3,7 @@ import {
   AutoModelForCausalLM,
   PreTrainedTokenizer,
   TextStreamer,
+  Tensor,
   env,
 } from "@huggingface/transformers";
 import { env as onnxEnv } from "onnxruntime-web/webgpu";
@@ -25,6 +26,7 @@ let webgpuLimitsSummary = "";
 let webgpuRuntimeSummary = "";
 let wasmMemorySummary = "";
 let externalDataSummary = "";
+let answerSummary = "";
 let debugStage = "Start";
 
 function errorMessage(error) {
@@ -503,16 +505,25 @@ async function answer(message) {
   if (!Array.isArray(message.messages) || message.messages.length === 0) {
     throw new Error("Keine Nachrichten für das Modell.");
   }
+  debugStage = "Tokenizer Vorlage";
   const rendered = tokenizer.apply_chat_template(message.messages, {
     tokenize: false,
     add_generation_prompt: true,
     enable_thinking: false,
   });
+  debugStage = "Tokenisierung";
   const inputs = await tokenizer(rendered, {
     truncation: false,
     add_special_tokens: false,
   });
   const inputTokens = Number(inputs.input_ids.dims.at(-1) ?? 0);
+  const inputIdShape = `${inputs.input_ids.type}${JSON.stringify(inputs.input_ids.dims)}`;
+  const maskShape = inputs.attention_mask
+    ? `${inputs.attention_mask.type}${JSON.stringify(inputs.attention_mask.dims)}`
+    : "fehlt";
+  answerSummary =
+    `Eingaben=${Object.keys(inputs).join(",")}; input_ids=${inputIdShape}; ` +
+    `attention_mask=${maskShape}; num_logits_to_keep=int64[1]`;
   if (inputTokens > MODEL.maxInputTokens) {
     throw new Error(
       `Eingabe zu lang: ${inputTokens} Tokens, erlaubt sind ${MODEL.maxInputTokens}. Kürzere Frage oder weniger Auszüge verwenden.`,
@@ -534,12 +545,15 @@ async function answer(message) {
       post({ type: "token", requestId: message.requestId, delta });
     },
   });
+  debugStage = "generate startet";
   const output = await model.generate({
     ...inputs,
     max_new_tokens: message.maxNewTokens || MODEL.maxNewTokens,
     do_sample: false,
     streamer,
+    num_logits_to_keep: new Tensor("int64", [1n], [1]),
   });
+  debugStage = "generate erfolgreich";
   const sequenceLength = Number(output.dims.at(-1) ?? inputTokens);
   const generated = output.slice(null, [inputTokens, null]);
   let text = "";
@@ -592,11 +606,23 @@ scope.onmessage = (event) => {
   }
   if (message.type === "ask") {
     answer(message).catch((error) => {
+      let stack = "";
+      for (let current = error, depth = 0; current && depth < 3; current = current.cause, depth += 1) {
+        if (current.stack) {
+          stack +=
+            (depth ? " || Ursache: " : " || Stack: ") +
+            String(current.stack).replace(/\s+/g, " ").slice(0, 1800);
+        }
+      }
       post({
         type: "error",
         requestId: message.requestId,
         stage: "ask",
-        message: errorMessage(error),
+        message:
+          errorMessage(error) +
+          (answerSummary ? ` | ${answerSummary}` : "") +
+          ` | Stufe: ${debugStage}` +
+          stack,
       });
     });
     return;

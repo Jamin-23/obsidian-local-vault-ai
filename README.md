@@ -130,3 +130,12 @@ requested range from the OPFS file. `use_external_data_format: 0` with
 `session_options.externalData` makes Transformers.js use this view without
 loading the data file again. The approach follows transformers.js issue
 https://github.com/huggingface/transformers.js/issues/1827.
+
+### WebGPU int64 scalar input
+
+Transformers.js creates `num_logits_to_keep` as an int64 Tensor with shape `[]`.
+On iPhone WebGPU, the 8-byte scalar binding failed validation with
+`buffer length(1) ... less than required bufferSize(8)`. The worker passes an
+explicit int64 Tensor with shape `[1]` to `model.generate` instead, equal in
+meaning but with one explicit dimension. Ask failures include the tokenizer
+shapes and the stack so further runtime issues can be located.
