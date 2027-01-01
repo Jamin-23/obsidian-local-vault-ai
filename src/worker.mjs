@@ -226,6 +226,10 @@ const WEBGPU_SESSION_OPTIONS = Object.freeze({
   enableGraphCapture: false,
   executionMode: "sequential",
   graphOptimizationLevel: "basic",
+  // Qwen3 0.6B ties its embedding and output weights. ORT's WebGPU
+  // ConstantFolding materializes a second copy in wasm memory and on the GPU,
+  // which exhausts an iOS WebContent process (onnxruntime issue #33793).
+  extra: { "optimization.disable_specified_optimizers": "ConstantFolding" },
 });
 
 async function installLowMemoryWebGPUAdapter() {

@@ -103,3 +103,12 @@ and then loads the bundled JSPI runtime instead. Without JSPI support it falls
 back to the asyncify runtime. This follows the iOS Safari findings in
 https://qiita.com/sayo0127/items/df3c0fe1f98bc820e4c9 and transformers.js
 issue https://github.com/huggingface/transformers.js/issues/1835.
+
+### Tied weights and ConstantFolding
+
+Qwen3 0.6B ties its input embedding to the output projection. On the WebGPU
+execution provider, ORT's ConstantFolding can materialize another full copy of
+that weight in the wasm heap and on the GPU, exhausting iOS memory. The worker
+therefore sets `optimization.disable_specified_optimizers: "ConstantFolding"`
+in the session options. This follows onnxruntime issue
+https://github.com/microsoft/onnxruntime/issues/33793.
