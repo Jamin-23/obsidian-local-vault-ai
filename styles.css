@@ -1,0 +1,17 @@
+.lva-probe-pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  line-height: 1.35;
+  max-height: 58vh;
+  overflow-y: auto;
+  user-select: text;
+  -webkit-user-select: text;
+  background: var(--background-secondary);
+  padding: 10px;
+  border-radius: 8px;
+}
+
+.lva-probe-modal .modal-content {
+  overscroll-behavior: contain;
+}
