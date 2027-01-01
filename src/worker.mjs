@@ -30,6 +30,7 @@ let answerSummary = "";
 let gpuTrace = [];
 let gpuTraceActive = false;
 let gpuTraceInstalled = "";
+let gpuSmallBindings = [];
 const gpuBufferSizeCounts = Object.create(null);
 const gpuBindGroupTrace = new WeakMap();
 let debugStage = "Start";
@@ -99,6 +100,10 @@ function installGpuTracing() {
       });
       const info = `BG "${label}" [${entries.join(" | ")}]`;
       if (result) gpuBindGroupTrace.set(result, label);
+      if (hasSmallBinding) {
+        gpuSmallBindings.push(info);
+        if (gpuSmallBindings.length > 30) gpuSmallBindings.shift();
+      }
       pushGpuTrace(
         (hasSmallBinding ? "ACHTUNG-kleine-Bindung " : "") + info,
       );
@@ -593,6 +598,7 @@ async function ensureLoaded(canDownload) {
 async function answer(message) {
   if (!model || !tokenizer) throw new Error("Modell ist nicht geladen.");
   gpuTrace = [];
+  gpuSmallBindings = [];
   gpuTraceActive = true;
   if (!Array.isArray(message.messages) || message.messages.length === 0) {
     throw new Error("Keine Nachrichten für das Modell.");
@@ -712,10 +718,11 @@ scope.onmessage = (event) => {
         .slice(0, 20)
         .map(([size, count]) => `${size}B×${count}`)
         .join(",");
-      const trace = gpuTrace.slice(-24).join(" || ");
+      const trace = gpuTrace.slice(-48).join(" || ");
       const gpuDetail =
         ` | GPU-Trace-Installation=${gpuTraceInstalled}` +
         (sizeSummary ? ` | GPU-Buffer-Größen(<128B)=${sizeSummary}` : "") +
+        ` | GPU-kleine-Bindungen=${gpuSmallBindings.length ? gpuSmallBindings.join(" || ") : "keine"}` +
         (trace ? ` | GPU-Trace=${trace}` : "");
       post({
         type: "error",
