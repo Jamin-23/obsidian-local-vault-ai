@@ -1,14 +1,15 @@
 export const MODEL = Object.freeze({
-  name: "Qwen3.5 0.8B",
-  repo: "onnx-community/Qwen3.5-0.8B-Text-ONNX",
-  revision: "25cdf33f386b487a25f3d743e86442517bdb77ff",
-  cacheName: "local-vault-ai-model-v3",
+  name: "Qwen3 0.6B",
+  repo: "onnx-community/Qwen3-0.6B-ONNX-OPT",
+  revision: "4799e655597b49210adb5c1ebe5b9d3bd04005a0",
+  cacheName: "local-vault-ai-model-v4",
   legacyCacheNames: Object.freeze([
     "local-vault-ai-model-v1",
     "local-vault-ai-model-v2",
+    "local-vault-ai-model-v3",
   ]),
-  approxBytes: 489167657,
-  sizeLabel: "ca. 0,5 GB",
+  approxBytes: 364637371,
+  sizeLabel: "ca. 0,36 GB",
   maxInputTokens: 7000,
   maxNewTokens: 300,
 });

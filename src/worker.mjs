@@ -1,7 +1,7 @@
 import "./forceWebEnv.mjs";
 import {
+  AutoModelForCausalLM,
   PreTrainedTokenizer,
-  Qwen3_5ForCausalLM,
   TextStreamer,
   env,
 } from "@huggingface/transformers";
@@ -200,8 +200,8 @@ async function prefetchGenerationConfig() {
 
 // ORT WebGPU asks requestDevice for the adapter's maximum maxBufferSize and
 // maxStorageBufferBindingSize. On iOS that request is rejected with
-// "RangeError: Out of memory". The largest 0.8B initializer is 127,139,840
-// bytes, so a 256 MiB cap still fits every weight buffer.
+// "RangeError: Out of memory". The largest 0.6B initializer is 77,791,232
+// bytes (74 MiB), so a 256 MiB cap still fits every weight buffer.
 const WEBGPU_LIMIT_CAP = 256 * 1024 * 1024;
 const WEBGPU_SESSION_OPTIONS = Object.freeze({
   executionProviders: [
@@ -262,7 +262,7 @@ async function ensureLoaded(canDownload) {
       if (canDownload) await prefetchGenerationConfig();
       if (!model) {
         await installLowMemoryWebGPUAdapter();
-        model = await Qwen3_5ForCausalLM.from_pretrained(MODEL.repo, {
+        model = await AutoModelForCausalLM.from_pretrained(MODEL.repo, {
           revision: MODEL.revision,
           dtype: "q4f16",
           device: "webgpu",

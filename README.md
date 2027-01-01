@@ -1,7 +1,7 @@
 # Local Vault AI
 
 A local question-answering plugin for Obsidian. It searches the current vault
-deterministically on-device, passes a few matching excerpts to Qwen3.5 0.8B, and
+deterministically on-device, passes a few matching excerpts to Qwen3 0.6B, and
 runs that model with WebGPU inside Obsidian's own WebView. No shortcut, no helper
 app, no cloud inference.
 
@@ -9,17 +9,17 @@ Tested on an iPhone 17 Pro Max with iOS 27.2.1, Obsidian 1.16.2, Safari WebKit
 with WebGPU and `shader-f16`. This is not a claim about every iPhone or iPad.
 Desktop WebGPU compatibility is not part of this release.
 
-The 4B ONNX-OPT build loaded its tokenizer correctly but the WebView reloaded
-while processing its single 2.06 GB decoder data shard. The 2B ONNX-OPT export
-then failed at its 1.09 GB decoder shard, so this release uses the pure text
-Qwen3.5 0.8B export. Its largest shard is 469 MB, while it keeps the same
-pinned, text-only CausalLM approach.
+The 4B and 2B ONNX-OPT builds failed while loading their large decoder shards.
+The pure text Qwen3.5 0.8B export downloaded completely, but WebGPU session
+initialization still restarted WebKit even with capped adapter limits and
+low-memory session options. This release therefore uses Qwen3 0.6B ONNX-OPT:
+about 0.36 GB, with a largest shard of 355 MB.
 
 ## What it does
 
 1. The command **Local Vault AI: Frage an lokales Modell** opens a small dialog.
 2. After the explicit **Modell herunterladen** action it downloads the pinned
-   text-only Qwen3.5 0.8B ONNX export (q4f16, about 0.5 GB) from Hugging Face and
+   Qwen3 0.6B ONNX export (q4f16, about 0.36 GB) from Hugging Face and
    stores the files in this plugin's Cache Storage bucket.
 3. A question is matched against Markdown notes using deterministic German
    keyword search. For example, "Steuer-ID" is expanded to
@@ -41,7 +41,7 @@ pinned, text-only CausalLM approach.
   allows Cache Storage. A cache miss fails instead of silently downloading.
 - The model cache belongs to this iPad/iPhone installation and doesn't sync.
   iOS may evict browser cache. Download the model again if files go missing.
-- The model is Qwen3.5-0.8B by Qwen, Apache-2.0. See
+- The model is Qwen3-0.6B by Qwen, Apache-2.0. See
   [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ## Install on iPhone
@@ -85,8 +85,8 @@ ONNX Runtime Web passes the adapter's maximum `maxBufferSize` and
 `maxStorageBufferBindingSize` to `requestDevice`. On iOS that request was
 rejected with `RangeError: Out of memory`. The worker therefore supplies ORT
 with the adapter through `env.backends.onnx.webgpu.adapter` and caps those two
-limits at 256 MiB. The largest initializer in the Qwen3.5 0.8B text model is
-127,139,840 bytes, so all weight buffers still fit under the cap.
+limits at 256 MiB. The largest initializer in the Qwen3 0.6B model is
+77,791,232 bytes (74 MiB), so all weight buffers still fit under the cap.
 
 The WebGPU session also disables ORT's storage and uniform buffer caches,
 memory patterns and the CPU arena, and uses sequential execution with basic

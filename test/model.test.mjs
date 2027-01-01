@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { MODEL, MODEL_FILES, MODEL_URL_PREFIX, modelFileUrl } from "../src/model.mjs";
 
-assert.equal(MODEL.repo, "onnx-community/Qwen3.5-0.8B-Text-ONNX");
+assert.equal(MODEL.repo, "onnx-community/Qwen3-0.6B-ONNX-OPT");
 assert.match(MODEL.revision, /^[0-9a-f]{40}$/);
 assert.ok(MODEL_URL_PREFIX.includes("/resolve/" + MODEL.revision + "/"));
 assert.ok(MODEL_FILES.every((file) => modelFileUrl(file).startsWith(MODEL_URL_PREFIX)));
