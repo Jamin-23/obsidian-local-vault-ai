@@ -166,3 +166,5 @@ v0.1.24 removes the CPU fallbacks and all four buffer cache mode overrides, retu
 v0.1.25 uses lazyRelease for all four WebGPU buffer cache types. This postpones wgpuBufferRelease until after submission, avoiding the destroyed-buffer placeholder error without retaining the very large default bucket cache that hung the run.
 
 v0.1.26 returns to disabled caches for speed and keeps every GPUBuffer created via device.createBuffer alive in gpuRetainedBuffers during an answer. This prevents the JS wrapper from being finalized (WebKit placeholder buffer) when ORT releases its own reference. The array resets on the next ask.
+
+v0.1.27 blocks GPUBuffer.prototype.destroy while an answer is running (reporting the count in diagnostics) and keeps references to all created buffers. The context is again limited to one note and 1500 characters (920 tokens) to avoid the memory crash seen with cache modes.

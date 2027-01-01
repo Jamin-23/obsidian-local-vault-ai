@@ -31,6 +31,7 @@ let gpuTraceActive = false;
 let gpuTraceInstalled = "";
 let gpuSmallBindings = [];
 let gpuRetainedBuffers = [];
+let gpuDestroyBlocked = 0;
 const gpuBufferSizeCounts = Object.create(null);
 const gpuBindGroupTrace = new WeakMap();
 let debugStage = "Start";
@@ -121,6 +122,18 @@ function installGpuTracing() {
         pushGpuTrace(`writeBuffer bytes=${bytes} at=${args[1]}`);
       }
     });
+    const originalBufferDestroy =
+      globalThis.GPUBuffer && globalThis.GPUBuffer.prototype && globalThis.GPUBuffer.prototype.destroy;
+    if (typeof originalBufferDestroy === "function") {
+      globalThis.GPUBuffer.prototype.destroy = function (...args) {
+        if (gpuTraceActive) {
+          gpuDestroyBlocked += 1;
+          if (gpuDestroyBlocked <= 3) pushGpuTrace(`GPUBuffer.destroy blockiert size=${this && this.size}`);
+          return;
+        }
+        return originalBufferDestroy.apply(this, args);
+      };
+    }
     gpuTraceInstalled = "installiert";
   } catch (error) {
     gpuTraceInstalled = "FEHLER: " + errorMessage(error);
@@ -601,6 +614,7 @@ async function answer(message) {
   gpuTrace = [];
   gpuSmallBindings = [];
   gpuRetainedBuffers = [];
+  gpuDestroyBlocked = 0;
   gpuTraceActive = true;
   if (!Array.isArray(message.messages) || message.messages.length === 0) {
     throw new Error("Keine Nachrichten für das Modell.");
@@ -724,6 +738,7 @@ scope.onmessage = (event) => {
         ` | GPU-Trace-Installation=${gpuTraceInstalled}` +
         (sizeSummary ? ` | GPU-Buffer-Größen(<128B)=${sizeSummary}` : "") +
         ` | GPU-kleine-Bindungen=${gpuSmallBindings.length ? gpuSmallBindings.join(" || ") : "keine"}` +
+        ` | GPU-Destroy-blockiert=${gpuDestroyBlocked}` +
         (trace ? ` | GPU-Trace=${trace}` : "");
       post({
         type: "error",
