@@ -5,6 +5,7 @@ import {
   TextStreamer,
   env,
 } from "@huggingface/transformers";
+import { env as onnxEnv } from "onnxruntime-web/webgpu";
 import { gunzipSync } from "fflate";
 import wasmGzip from "../.build/ort-wasm-simd-threaded.jsep.wasm.gz";
 import factorySource from "../.build/ort-wasm-simd-threaded.jsep.mjs.txt";
@@ -256,7 +257,7 @@ async function installLowMemoryWebGPUAdapter() {
     },
   });
   const originalRequestDevice = adapter.requestDevice.bind(adapter);
-  webgpu.adapter = new Proxy(adapter, {
+  const proxyAdapter = new Proxy(adapter, {
     get(target, property) {
       if (property === "limits") return cappedLimits;
       if (property === "requestDevice") {
@@ -291,6 +292,23 @@ async function installLowMemoryWebGPUAdapter() {
       return typeof value === "function" ? value.bind(target) : value;
     },
   });
+  webgpu.adapter = proxyAdapter;
+  let envSame = false;
+  let requestAdapterPatched = false;
+  try {
+    envSame = !!(onnxEnv && onnxEnv.webgpu === webgpu);
+    if (onnxEnv && onnxEnv.webgpu && !envSame) onnxEnv.webgpu.adapter = proxyAdapter;
+    navigator.gpu.requestAdapter = () => {
+      debugStage = "requestAdapter-Patch wurde benutzt";
+      return Promise.resolve(proxyAdapter);
+    };
+    requestAdapterPatched = true;
+  } catch (error) {
+    debugStage = "requestAdapter-Patch fehlgeschlagen: " + errorMessage(error);
+  }
+  webgpuRuntimeSummary +=
+    `; envRefs=${envSame ? "gleich" : "verschieden"}; ` +
+    `requestAdapterPatch=${requestAdapterPatched ? "aktiv" : "nein"}`;
 }
 
 async function ensureLoaded(canDownload) {
