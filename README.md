@@ -168,3 +168,5 @@ v0.1.25 uses lazyRelease for all four WebGPU buffer cache types. This postpones 
 v0.1.26 returns to disabled caches for speed and keeps every GPUBuffer created via device.createBuffer alive in gpuRetainedBuffers during an answer. This prevents the JS wrapper from being finalized (WebKit placeholder buffer) when ORT releases its own reference. The array resets on the next ask.
 
 v0.1.27 blocks GPUBuffer.prototype.destroy while an answer is running (reporting the count in diagnostics) and keeps references to all created buffers. The context is again limited to one note and 1500 characters (920 tokens) to avoid the memory crash seen with cache modes.
+
+v0.1.28 removes the destroy block and retained array and logs every GPUBuffer.destroy during the answer with size counts and the last 12 sizes. This identifies which buffer is destroyed before the validation error so it can be protected selectively.
