@@ -1,22 +1,58 @@
 # Local Vault AI
 
-Local, on-device question answering inside Obsidian on iPhone. No shortcut, no helper app, no cloud inference.
+A local question-answering plugin for Obsidian. It searches the current vault
+deterministically on-device, passes a few matching excerpts to Qwen3.5 4B, and
+runs that model with WebGPU inside Obsidian's own WebView. No shortcut, no helper
+app, no cloud inference.
 
-Version 0.0.1 is a device probe. It only checks whether Obsidian's WebView exposes WebGPU,
-float16, workers, persistent cache, and enough storage for a local model. It does not download
-a model and it does not read, change, or send any note.
+Tested on an iPhone 17 Pro Max with iOS 27.2.1, Obsidian 1.16.2, Safari WebKit
+with WebGPU and `shader-f16`. This is not a claim about every iPhone or iPad.
+Desktop WebGPU compatibility is not part of this release.
 
-## Permissions and network
+## What it does
 
-- Read-only device diagnostics only. No vault content is accessed by this version.
-- No telemetry, analytics, advertising, or account.
-- Network use starts only in later versions, when the user explicitly downloads model weights
-  from Hugging Face. The plugin code and runtime are bundled with the plugin; downloaded files
-  are model data only.
-- Model: Qwen 3.5 4B by Qwen, Apache License 2.0.
+1. The command **Local Vault AI: Frage an lokales Modell** opens a small dialog.
+2. After the explicit **Modell herunterladen** action it downloads the pinned
+   text-only Qwen3.5 4B ONNX export (q4f16, about 2.8 GB) from Hugging Face and
+   stores the files in this plugin's Cache Storage bucket.
+3. A question is matched against Markdown notes using deterministic German
+   keyword search. For example, "Steuer-ID" is expanded to
+   "Identifikationsnummer". At most three short excerpts (around 18,000
+   characters total) are sent to the model. The model is told to answer only from
+   those excerpts, cite their paths, and not invent numbers.
+4. The reply appears in the same Obsidian dialog. The token counts, duration,
+   source paths, and a check that any long number in the answer occurs in an
+   excerpt are shown underneath.
 
-## Install
+## Network use and privacy
 
-Install from this repository with AnySource Sideloader, then enable "Local Vault AI". The
-diagnostic opens on first load and is also available as the command
-"WebGPU und Speicher diagnostizieren".
+- No telemetry, analytics, ads, account, or cloud API.
+- Questions, prompts, note excerpts, and answers never leave the device.
+- The plugin JS and the ONNX runtime WebAssembly are included in `main.js`.
+  The only network requests are model-data downloads from `huggingface.co` when
+  you press **Modell herunterladen**.
+- Loading a cached model and asking questions runs with a fetch guard that only
+  allows Cache Storage. A cache miss fails instead of silently downloading.
+- The model cache belongs to this iPad/iPhone installation and doesn't sync.
+  iOS may evict browser cache. Download the model again if files go missing.
+- The model is Qwen3.5-4B by Qwen, Apache-2.0. See
+  [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+## Install on iPhone
+
+Install the repository with an Obsidian sideloader (for example AnySource
+Sideloader), or put the three release files in
+`<vault>/.obsidian/plugins/local-vault-ai/` and enable **Local Vault AI** in
+Community plugins. Requires Obsidian 1.16.2 or newer and is enabled for mobile.
+
+## Development
+
+```sh
+npm install
+npm test
+npm run build
+```
+
+The build bundles the worker and gzip-compresses the WebGPU ONNX runtime wasm
+into `main.js`. The release files are `main.js`, `manifest.json`, `styles.css`,
+plus `checksums.sha256`.

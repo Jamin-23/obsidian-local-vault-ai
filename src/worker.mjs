@@ -1,0 +1,260 @@
+import "./forceWebEnv.mjs";
+import {
+  AutoTokenizer,
+  Qwen3_5ForCausalLM,
+  TextStreamer,
+  env,
+} from "@huggingface/transformers";
+import { gunzipSync } from "fflate";
+import wasmGzip from "../.build/ort-wasm-simd-threaded.jsep.wasm.gz";
+import factorySource from "../.build/ort-wasm-simd-threaded.jsep.mjs.txt";
+import { MODEL, MODEL_URL_PREFIX } from "./model.mjs";
+
+const scope = self;
+let tokenizer = null;
+let model = null;
+let loading = null;
+let allowModelDownload = false;
+let progressAt = 0;
+let progressTotal = 0;
+
+function errorMessage(error) {
+  return error && error.message ? error.message : String(error);
+}
+
+function post(message) {
+  scope.postMessage(message);
+}
+
+function installBundledRuntime() {
+  env.allowLocalModels = false;
+  env.remoteHost = "https://huggingface.co/";
+  env.remotePathTemplate = "{model}/resolve/{revision}/";
+  env.useBrowserCache = true;
+  env.useWasmCache = false;
+  env.cacheKey = MODEL.cacheName;
+  env.logLevel = 40;
+
+  const onnxWasm = env.backends.onnx.wasm;
+  onnxWasm.numThreads = 1;
+  onnxWasm.proxy = false;
+
+  // Everything except the weights is in this plugin: the 28 MB WebGPU wasm is
+  // gzip-compressed and embedded in the worker source. Give ORT local blob URLs
+  // so its WebGPU factory never falls back to a CDN.
+  const wasmBytes = gunzipSync(wasmGzip);
+  const factoryUrl = URL.createObjectURL(
+    new Blob([factorySource], { type: "text/javascript" }),
+  );
+  const wasmUrl = URL.createObjectURL(
+    new Blob([wasmBytes], { type: "application/wasm" }),
+  );
+  onnxWasm.wasmPaths = { mjs: factoryUrl, wasm: wasmUrl };
+}
+
+function isModelURL(raw) {
+  try {
+    const url = new URL(raw, scope.location ? scope.location.href : undefined);
+    return (
+      url.protocol === "https:" &&
+      url.hostname === "huggingface.co" &&
+      url.href.startsWith(MODEL_URL_PREFIX)
+    );
+  } catch (_) {
+    return false;
+  }
+}
+
+function installFetchGuard() {
+  const nativeFetch = scope.fetch.bind(scope);
+  const guardedFetch = async (input, init) => {
+    const raw =
+      typeof input === "string"
+        ? input
+        : input instanceof URL
+          ? input.href
+          : input && input.url
+            ? input.url
+            : String(input);
+
+    if (raw.startsWith("blob:") || raw.startsWith("data:")) {
+      return nativeFetch(input, init);
+    }
+    if (allowModelDownload && isModelURL(raw)) {
+      return nativeFetch(input, init);
+    }
+    if (typeof caches !== "undefined") {
+      try {
+        const cache = await caches.open(MODEL.cacheName);
+        const cached = await cache.match(raw);
+        if (cached) return cached;
+      } catch (_) {
+        // Fall through to the explicit cache-miss error below.
+      }
+    }
+    throw new Error(
+      "Netzwerkzugriff blockiert, Modell nicht vollständig im Cache: " +
+        raw.slice(0, 300),
+    );
+  };
+  // Transformers.js uses env.fetch for hub files. Assigning both also catches
+  // its metadata probes and anything that calls the worker's global fetch.
+  scope.fetch = guardedFetch;
+  if ("fetch" in env) env.fetch = guardedFetch;
+}
+
+function progress(message, phase) {
+  const now = Date.now();
+  if (message.status === "progress") {
+    // Limit the number of tiny structured-clone messages during a 2.8 GB download.
+    if (now - progressAt < 250 && message.progress !== 100) return;
+    progressAt = now;
+    progressTotal = message.total || progressTotal;
+    post({
+      type: "progress",
+      phase,
+      file: message.file || "",
+      progress: message.progress,
+      loaded: message.loaded || 0,
+      total: message.total || progressTotal,
+    });
+  } else if (message.status === "initiate" || message.status === "download") {
+    post({
+      type: "progress",
+      phase,
+      file: message.file || "",
+      status: message.status,
+    });
+  }
+}
+
+async function ensureLoaded(canDownload) {
+  if (model && tokenizer) return;
+  if (loading) return loading;
+  loading = (async () => {
+    allowModelDownload = canDownload;
+    try {
+      if (!tokenizer) {
+        tokenizer = await AutoTokenizer.from_pretrained(MODEL.repo, {
+          revision: MODEL.revision,
+          progress_callback: (message) => progress(message, "tokenizer"),
+        });
+        post({ type: "progress", phase: "tokenizer", status: "ready" });
+      }
+      if (!model) {
+        model = await Qwen3_5ForCausalLM.from_pretrained(MODEL.repo, {
+          revision: MODEL.revision,
+          dtype: {
+            embed_tokens: "q4f16",
+            decoder_model_merged: "q4f16",
+          },
+          device: "webgpu",
+          progress_callback: (message) => progress(message, "model"),
+        });
+      }
+      post({ type: "ready", model: MODEL.name });
+    } finally {
+      allowModelDownload = false;
+      loading = null;
+    }
+  })();
+  return loading;
+}
+
+async function answer(message) {
+  if (!model || !tokenizer) throw new Error("Modell ist nicht geladen.");
+  if (!Array.isArray(message.messages) || message.messages.length === 0) {
+    throw new Error("Keine Nachrichten für das Modell.");
+  }
+  const rendered = tokenizer.apply_chat_template(message.messages, {
+    tokenize: false,
+    add_generation_prompt: true,
+    enable_thinking: false,
+  });
+  const inputs = await tokenizer(rendered, {
+    truncation: false,
+    add_special_tokens: false,
+  });
+  const inputTokens = Number(inputs.input_ids.dims.at(-1) ?? 0);
+  if (inputTokens > MODEL.maxInputTokens) {
+    throw new Error(
+      `Eingabe zu lang: ${inputTokens} Tokens, erlaubt sind ${MODEL.maxInputTokens}. Kürzere Frage oder weniger Auszüge verwenden.`,
+    );
+  }
+  post({
+    type: "started",
+    requestId: message.requestId,
+    inputTokens,
+    promptChars: rendered.length,
+  });
+
+  let streamed = "";
+  const streamer = new TextStreamer(tokenizer, {
+    skip_prompt: true,
+    skip_special_tokens: true,
+    callback_function: (delta) => {
+      streamed += delta;
+      post({ type: "token", requestId: message.requestId, delta });
+    },
+  });
+  const output = await model.generate({
+    ...inputs,
+    max_new_tokens: message.maxNewTokens || MODEL.maxNewTokens,
+    do_sample: false,
+    streamer,
+  });
+  const sequenceLength = Number(output.dims.at(-1) ?? inputTokens);
+  const generated = output.slice(null, [inputTokens, null]);
+  let text = "";
+  try {
+    text = tokenizer.batch_decode(generated, { skip_special_tokens: true })[0] || "";
+  } catch (_) {
+    text = streamed;
+  }
+  text = text.trim();
+  if (!text) throw new Error("Das Modell hat keine Antwort erzeugt.");
+  post({
+    type: "result",
+    requestId: message.requestId,
+    text,
+    inputTokens,
+    outputTokens: Math.max(0, sequenceLength - inputTokens),
+  });
+}
+
+scope.onmessage = (event) => {
+  const message = event.data || {};
+  if (message.type === "load") {
+    ensureLoaded(!!message.allowDownload).catch((error) => {
+      post({
+        type: "error",
+        requestId: message.requestId,
+        stage: "load",
+        message: errorMessage(error),
+      });
+    });
+    return;
+  }
+  if (message.type === "ask") {
+    answer(message).catch((error) => {
+      post({
+        type: "error",
+        requestId: message.requestId,
+        stage: "ask",
+        message: errorMessage(error),
+      });
+    });
+    return;
+  }
+  if (message.type === "dispose") {
+    try {
+      if (model && typeof model.dispose === "function") void model.dispose();
+    } catch (_) {}
+    try {
+      scope.close();
+    } catch (_) {}
+  }
+};
+
+installBundledRuntime();
+installFetchGuard();

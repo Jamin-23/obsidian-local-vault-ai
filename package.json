@@ -1,0 +1,32 @@
+{
+  "name": "obsidian-local-vault-ai",
+  "version": "0.1.0",
+  "description": "Local, on-device question answering inside Obsidian on iPhone. No shortcut, no helper app, no cloud inference.",
+  "main": "main.js",
+  "scripts": {
+    "build": "node build.mjs production",
+    "test": "node test/retrieval.test.mjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Jamin-23/obsidian-local-vault-ai.git"
+  },
+  "keywords": [
+    "obsidian",
+    "local-ai",
+    "webgpu"
+  ],
+  "author": "Jamin Al-Schlayan",
+  "license": "MIT",
+  "bugs": {
+    "url": "https://github.com/Jamin-23/obsidian-local-vault-ai/issues"
+  },
+  "homepage": "https://github.com/Jamin-23/obsidian-local-vault-ai#readme",
+  "dependencies": {
+    "@huggingface/transformers": "4.3.2",
+    "fflate": "0.8.4"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  }
+}

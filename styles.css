@@ -1,17 +1,78 @@
-.lva-probe-pre {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  font-size: 12px;
-  line-height: 1.35;
-  max-height: 58vh;
-  overflow-y: auto;
-  user-select: text;
-  -webkit-user-select: text;
-  background: var(--background-secondary);
-  padding: 10px;
-  border-radius: 8px;
+.lva-modal .modal-content {
+  overscroll-behavior: contain;
 }
 
-.lva-probe-modal .modal-content {
-  overscroll-behavior: contain;
+.lva-intro {
+  margin-top: 0;
+  font-size: 0.85em;
+  color: var(--text-muted);
+}
+
+.lva-status {
+  overflow-wrap: anywhere;
+  margin: 0.6em 0;
+  font-size: 0.9em;
+  color: var(--text-accent);
+}
+
+.lva-question {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 4.5em;
+  margin: 0.6em 0;
+  resize: vertical;
+  font-size: 16px;
+  line-height: 1.4;
+}
+
+.lva-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.lva-buttons button {
+  flex: 1 1 140px;
+  min-height: 2.6em;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.lva-ask {
+  font-weight: 600;
+}
+
+.lva-meta {
+  margin: 0.6em 0;
+  font-size: 0.8em;
+  color: var(--text-muted);
+  white-space: normal;
+}
+
+.lva-answer {
+  margin: 0.6em 0;
+  max-height: 45vh;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  padding: 0.8em;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 8px;
+  background: var(--background-secondary);
+  font-family: var(--font-text);
+  font-size: 1.02em;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.lva-sources {
+  font-size: 0.85em;
+  color: var(--text-muted);
+}
+
+.lva-sources ul {
+  margin-top: 0.2em;
+  padding-left: 1.3em;
 }
