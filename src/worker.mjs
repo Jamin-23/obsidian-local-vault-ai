@@ -21,6 +21,7 @@ let progressAt = 0;
 let progressTotal = 0;
 let webgpuLimitsSummary = "";
 let webgpuRuntimeSummary = "";
+let debugStage = "Start";
 
 function errorMessage(error) {
   return error && error.message ? error.message : String(error);
@@ -254,9 +255,38 @@ async function installLowMemoryWebGPUAdapter() {
       return value;
     },
   });
+  const originalRequestDevice = adapter.requestDevice.bind(adapter);
   webgpu.adapter = new Proxy(adapter, {
     get(target, property) {
       if (property === "limits") return cappedLimits;
+      if (property === "requestDevice") {
+        return async (descriptor) => {
+          debugStage =
+            "requestDevice angefordert: " +
+            JSON.stringify(descriptor && descriptor.requiredLimits);
+          try {
+            const device = await originalRequestDevice(descriptor);
+            debugStage = "requestDevice erfolgreich";
+            const originalCreateBuffer = device.createBuffer.bind(device);
+            device.createBuffer = (bufferDescriptor) => {
+              const size = bufferDescriptor && bufferDescriptor.size;
+              debugStage = "createBuffer Größe " + size;
+              try {
+                const buffer = originalCreateBuffer(bufferDescriptor);
+                debugStage = "createBuffer OK Größe " + size;
+                return buffer;
+              } catch (error) {
+                debugStage = "createBuffer FEHLER Größe " + size + ": " + errorMessage(error);
+                throw error;
+              }
+            };
+            return device;
+          } catch (error) {
+            debugStage = "requestDevice FEHLER: " + errorMessage(error);
+            throw error;
+          }
+        };
+      }
       const value = Reflect.get(target, property, target);
       return typeof value === "function" ? value.bind(target) : value;
     },
@@ -270,12 +300,15 @@ async function ensureLoaded(canDownload) {
     allowModelDownload = canDownload;
     try {
       if (!tokenizer) {
+        debugStage = "Tokenizer laden";
         tokenizer = await loadPinnedTokenizer();
         post({ type: "progress", phase: "tokenizer", status: "ready" });
       }
       if (canDownload) await prefetchGenerationConfig();
       if (!model) {
+        debugStage = "WebGPU-Adapter installieren";
         await installLowMemoryWebGPUAdapter();
+        debugStage = "from_pretrained startet";
         model = await AutoModelForCausalLM.from_pretrained(MODEL.repo, {
           revision: MODEL.revision,
           dtype: "q4f16",
@@ -283,6 +316,7 @@ async function ensureLoaded(canDownload) {
           session_options: WEBGPU_SESSION_OPTIONS,
           progress_callback: (message) => progress(message, "model"),
         });
+        debugStage = "from_pretrained erfolgreich";
       }
       post({ type: "ready", model: MODEL.name });
     } finally {
@@ -359,7 +393,18 @@ scope.onmessage = (event) => {
   if (message.type === "load") {
     ensureLoaded(!!message.allowDownload).catch((error) => {
       const detailParts = [webgpuRuntimeSummary, webgpuLimitsSummary].filter(Boolean);
-      const detail = detailParts.length ? ` (${detailParts.join("; ")})` : "";
+      let stack = "";
+      for (let current = error, depth = 0; current && depth < 3; current = current.cause, depth += 1) {
+        if (current.stack) {
+          stack +=
+            (depth ? " || Ursache: " : " || Stack: ") +
+            String(current.stack).replace(/\s+/g, " ").slice(0, 1800);
+        }
+      }
+      const detail =
+        (detailParts.length ? ` (${detailParts.join("; ")})` : "") +
+        ` | Stufe: ${debugStage}` +
+        stack;
       post({
         type: "error",
         requestId: message.requestId,
