@@ -353,6 +353,7 @@ const WEBGPU_SESSION_OPTIONS = Object.freeze({
     {
       name: "webgpu",
       forceCpuNodeNames: [
+        "/model/layers.28/final_norm_layernorm/SkipLayerNorm",
         "/lm_head/num_logits_to_keep/Slice",
         "/lm_head/MatMul_Quant",
       ],
