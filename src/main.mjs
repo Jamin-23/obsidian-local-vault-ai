@@ -1,6 +1,6 @@
 import { Modal, Notice, Plugin } from "obsidian";
 import workerSource from "../.build/worker-source.txt";
-import { MODEL, getModelCacheStatus } from "./model.mjs";
+import { MODEL, clearLegacyModelCaches, getModelCacheStatus } from "./model.mjs";
 import { buildUserPrompt, findRelevantNotes, numberSupport } from "./retrieval.mjs";
 
 const SYSTEM_PROMPT = [
@@ -50,7 +50,9 @@ class AskModal extends Modal {
     intro.className = "lva-intro";
     intro.textContent =
       MODEL.name +
-      " · q4f16 · ca. 2,8 GB · WebGPU · alles bleibt auf diesem iPhone.";
+      " · q4f16 · " +
+      MODEL.sizeLabel +
+      " · WebGPU · alles bleibt auf diesem iPhone.";
     this.contentEl.appendChild(intro);
 
     this.statusEl = document.createElement("p");
@@ -115,13 +117,17 @@ class AskModal extends Modal {
       this.cached = state.ready;
       if (state.ready) {
         this.statusEl.textContent =
-          "Modell ist im Cache (ca. 2,8 GB)." +
+          "Modell ist im Cache (" +
+          MODEL.sizeLabel +
+          ")." +
           (this.modelReady ? " Bereit." : " Erster Lauf lädt es in den Grafikspeicher.");
         this.askBtn.disabled = false;
         this.downloadBtn.hidden = true;
       } else {
         this.statusEl.textContent =
-          "Modell noch nicht geladen. Download: ca. 2,8 GB über Hugging Face.";
+          "Modell noch nicht geladen. Download: " +
+          MODEL.sizeLabel +
+          " über Hugging Face.";
         this.askBtn.disabled = true;
       }
     } catch (error) {
@@ -168,6 +174,7 @@ class AskModal extends Modal {
     if (this.busy) return;
     this.setBusy(true);
     this.statusEl.textContent = "Bereite Modell-Download vor…";
+    void clearLegacyModelCaches();
     this.startWorker().postMessage({
       type: "load",
       requestId: ++this.requestCounter,
@@ -336,6 +343,7 @@ class AskModal extends Modal {
 export default class LocalVaultAIPlugin extends Plugin {
   async onload() {
     this.activeModal = null;
+    void clearLegacyModelCaches();
     this.addCommand({
       id: "ask",
       name: "Frage an lokales Modell",
