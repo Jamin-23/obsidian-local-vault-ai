@@ -17,6 +17,7 @@ let loading = null;
 let allowModelDownload = false;
 let progressAt = 0;
 let progressTotal = 0;
+let webgpuLimitsSummary = "";
 
 function errorMessage(error) {
   return error && error.message ? error.message : String(error);
@@ -197,6 +198,41 @@ async function prefetchGenerationConfig() {
   );
 }
 
+// ORT WebGPU asks requestDevice for the adapter's maximum maxBufferSize and
+// maxStorageBufferBindingSize. On iOS that request is rejected with
+// "RangeError: Out of memory". The largest 0.8B initializer is 127,139,840
+// bytes, so a 256 MiB cap still fits every weight buffer.
+const WEBGPU_LIMIT_CAP = 256 * 1024 * 1024;
+
+async function installLowMemoryWebGPUAdapter() {
+  const webgpu = env.backends.onnx?.webgpu;
+  if (!webgpu || webgpu.adapter) return;
+  const adapter = await navigator.gpu.requestAdapter({
+    powerPreference: "high-performance",
+  });
+  if (!adapter) throw new Error("Kein WebGPU-Adapter verfügbar.");
+  const before = adapter.limits;
+  webgpuLimitsSummary =
+    `Adapter-Limits: maxBufferSize=${before.maxBufferSize}, ` +
+    `maxStorageBufferBindingSize=${before.maxStorageBufferBindingSize}`;
+  const cappedLimits = new Proxy(before, {
+    get(target, property) {
+      const value = Reflect.get(target, property, target);
+      if (property === "maxBufferSize" || property === "maxStorageBufferBindingSize") {
+        return Math.min(Number(value), WEBGPU_LIMIT_CAP);
+      }
+      return value;
+    },
+  });
+  webgpu.adapter = new Proxy(adapter, {
+    get(target, property) {
+      if (property === "limits") return cappedLimits;
+      const value = Reflect.get(target, property, target);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
+}
+
 async function ensureLoaded(canDownload) {
   if (model && tokenizer) return;
   if (loading) return loading;
@@ -209,6 +245,7 @@ async function ensureLoaded(canDownload) {
       }
       if (canDownload) await prefetchGenerationConfig();
       if (!model) {
+        await installLowMemoryWebGPUAdapter();
         model = await Qwen3_5ForCausalLM.from_pretrained(MODEL.repo, {
           revision: MODEL.revision,
           dtype: "q4f16",
@@ -290,11 +327,12 @@ scope.onmessage = (event) => {
   const message = event.data || {};
   if (message.type === "load") {
     ensureLoaded(!!message.allowDownload).catch((error) => {
+      const detail = webgpuLimitsSummary ? ` (${webgpuLimitsSummary})` : "";
       post({
         type: "error",
         requestId: message.requestId,
         stage: "load",
-        message: errorMessage(error),
+        message: errorMessage(error) + detail,
       });
     });
     return;

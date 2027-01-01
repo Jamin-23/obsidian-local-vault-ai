@@ -78,3 +78,12 @@ Transformers.js 4.3.2 then makes a Range metadata probe, which stalled on
 `generation_config.json` in iOS WebKit. During an allowed download the worker
 therefore fetches this 120-byte file first and caches a response with an
 explicit `content-length`, so the normal model loader takes its fast path.
+
+### iPhone WebGPU memory cap
+
+ONNX Runtime Web passes the adapter's maximum `maxBufferSize` and
+`maxStorageBufferBindingSize` to `requestDevice`. On iOS that request was
+rejected with `RangeError: Out of memory`. The worker therefore supplies ORT
+with the adapter through `env.backends.onnx.webgpu.adapter` and caps those two
+limits at 256 MiB. The largest initializer in the Qwen3.5 0.8B text model is
+127,139,840 bytes, so all weight buffers still fit under the cap.
