@@ -1,7 +1,7 @@
 # Local Vault AI
 
 A local question-answering plugin for Obsidian. It searches the current vault
-deterministically on-device, passes a few matching excerpts to Qwen3.5 2B, and
+deterministically on-device, passes a few matching excerpts to Qwen3.5 0.8B, and
 runs that model with WebGPU inside Obsidian's own WebView. No shortcut, no helper
 app, no cloud inference.
 
@@ -9,16 +9,17 @@ Tested on an iPhone 17 Pro Max with iOS 27.2.1, Obsidian 1.16.2, Safari WebKit
 with WebGPU and `shader-f16`. This is not a claim about every iPhone or iPad.
 Desktop WebGPU compatibility is not part of this release.
 
-The first 4B ONNX-OPT build loaded its tokenizer correctly but the WebView
-reloaded while processing its single 2.06 GB decoder data shard. This release
-therefore uses the smaller Qwen3.5 2B ONNX-OPT export, whose largest shard is
-1.09 GB, while keeping the same pinned, text-only CausalLM loading path.
+The 4B ONNX-OPT build loaded its tokenizer correctly but the WebView reloaded
+while processing its single 2.06 GB decoder data shard. The 2B ONNX-OPT export
+then failed at its 1.09 GB decoder shard, so this release uses the pure text
+Qwen3.5 0.8B export. Its largest shard is 469 MB, while it keeps the same
+pinned, text-only CausalLM approach.
 
 ## What it does
 
 1. The command **Local Vault AI: Frage an lokales Modell** opens a small dialog.
 2. After the explicit **Modell herunterladen** action it downloads the pinned
-   text-only Qwen3.5 2B ONNX export (q4f16, about 1.4 GB) from Hugging Face and
+   text-only Qwen3.5 0.8B ONNX export (q4f16, about 0.5 GB) from Hugging Face and
    stores the files in this plugin's Cache Storage bucket.
 3. A question is matched against Markdown notes using deterministic German
    keyword search. For example, "Steuer-ID" is expanded to
@@ -40,7 +41,7 @@ therefore uses the smaller Qwen3.5 2B ONNX-OPT export, whose largest shard is
   allows Cache Storage. A cache miss fails instead of silently downloading.
 - The model cache belongs to this iPad/iPhone installation and doesn't sync.
   iOS may evict browser cache. Download the model again if files go missing.
-- The model is Qwen3.5-2B by Qwen, Apache-2.0. See
+- The model is Qwen3.5-0.8B by Qwen, Apache-2.0. See
   [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ## Install on iPhone

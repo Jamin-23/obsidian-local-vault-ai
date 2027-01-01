@@ -184,10 +184,7 @@ async function ensureLoaded(canDownload) {
       if (!model) {
         model = await Qwen3_5ForCausalLM.from_pretrained(MODEL.repo, {
           revision: MODEL.revision,
-          dtype: {
-            embed_tokens: "q4f16",
-            decoder_model_merged: "q4f16",
-          },
+          dtype: "q4f16",
           device: "webgpu",
           progress_callback: (message) => progress(message, "model"),
         });

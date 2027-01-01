@@ -1,11 +1,14 @@
 export const MODEL = Object.freeze({
-  name: "Qwen3.5 2B",
-  repo: "onnx-community/Qwen3.5-2B-ONNX-OPT",
-  revision: "ed446636739bf426e73c5a00714fd8e010d36c21",
-  cacheName: "local-vault-ai-model-v2",
-  legacyCacheNames: Object.freeze(["local-vault-ai-model-v1"]),
-  approxBytes: 1402859425,
-  sizeLabel: "ca. 1,4 GB",
+  name: "Qwen3.5 0.8B",
+  repo: "onnx-community/Qwen3.5-0.8B-Text-ONNX",
+  revision: "25cdf33f386b487a25f3d743e86442517bdb77ff",
+  cacheName: "local-vault-ai-model-v3",
+  legacyCacheNames: Object.freeze([
+    "local-vault-ai-model-v1",
+    "local-vault-ai-model-v2",
+  ]),
+  approxBytes: 489167657,
+  sizeLabel: "ca. 0,5 GB",
   maxInputTokens: 7000,
   maxNewTokens: 300,
 });
@@ -15,10 +18,8 @@ export const MODEL_FILES = [
   "generation_config.json",
   "tokenizer.json",
   "tokenizer_config.json",
-  "onnx/embed_tokens_q4f16.onnx",
-  "onnx/embed_tokens_q4f16.onnx_data",
-  "onnx/decoder_model_merged_q4f16.onnx",
-  "onnx/decoder_model_merged_q4f16.onnx_data",
+  "onnx/model_q4f16.onnx",
+  "onnx/model_q4f16.onnx_data",
 ];
 
 export const MODEL_URL_PREFIX =
@@ -39,9 +40,9 @@ export async function getModelCacheStatus() {
   const present = MODEL_FILES.filter((file) => urls.has(modelFileUrl(file))).length;
   // These files unambiguously mean that a complete text-only model is present.
   const critical = [
-    "onnx/decoder_model_merged_q4f16.onnx_data",
-    "onnx/embed_tokens_q4f16.onnx_data",
+    "onnx/model_q4f16.onnx_data",
     "tokenizer.json",
+    "tokenizer_config.json",
   ];
   const ready = critical.every((file) => urls.has(modelFileUrl(file)));
   return { ready, files: keys.length, present, required: MODEL_FILES.length };
