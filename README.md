@@ -178,3 +178,5 @@ v0.1.30 tests lazyRelease for all four caches again, now with the 920-token cont
 v0.1.31 keeps lazyRelease but reduces the context from 1500 to 400 characters (the smallest non-empty excerpt allowed by findRelevantNotes), lowering the prefill token count and activation memory after the 920-token lazyRelease run still ended in a WebContent reload.
 
 v0.1.32 adds a GPUDevice.lost diagnostic handler. If the GPU process dies during prefill (possible iOS 27.2 watchdog at ~870-920 tokens), the dialog should now report the lost reason and message instead of silently being replaced. Context stays 400 characters and all caches stay lazyRelease.
+
+v0.1.33 FIRST PRACTICAL SUCCESS on v0.1.32: "Was ist meine Steuer-ID?" produced an answer on iPhone with 385 input tokens, 110 output tokens in 2.9 s, no GPU error. The same-context question "Was ist meine Steuernummer?" used 427 input tokens and the dialog disappeared at 3 s, matching the iOS 27.2 WebKit GPU watchdog boundary. Context is reduced to 250 chars (retrieval floor 120) for a safer margin.

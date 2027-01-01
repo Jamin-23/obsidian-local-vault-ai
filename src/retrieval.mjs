@@ -166,7 +166,7 @@ export async function findRelevantNotes(
   let usedChars = 0;
   for (const hit of scored.slice(0, maxNotes)) {
     const remaining = maxContextChars - usedChars;
-    if (remaining < 400) break;
+    if (remaining < 120) break;
     const text = excerptFromRaw(hit.raw, terms, Math.min(MAX_NOTE_CHARS, remaining));
     if (!text) continue;
     notes.push({ path: hit.path, score: hit.score, text });

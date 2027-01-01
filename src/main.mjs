@@ -220,7 +220,7 @@ class AskModal extends Modal {
     try {
       const result = await findRelevantNotes(this.app, question, {
         maxNotes: 1,
-        maxContextChars: 400,
+        maxContextChars: 250,
       });
       this.lastResult = result;
       if (result.notes.length === 0) {
