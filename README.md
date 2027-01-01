@@ -154,3 +154,5 @@ they stay visible after the short rolling `GPU-Trace` window drops older events.
 The Transformers.js 4.3.2 dependency pins an older onnxruntime-web dev build. From v0.1.19 the package overrides it to 1.33.0-dev.20261112; the worker and Transformers.js share the same ORT instance. The stable 1.31.1 override (v0.1.18) showed the same validation error.
 
 v0.1.20 enables the WebGPU provider option ep.webgpuexecutionprovider.enableInt64 via session extra, so the int64 Neg/Unsqueeze path for num_logits_to_keep runs on GPU. The manual int64[1] shape override was removed; Transformers.js sets the documented scalar int64 [] input itself.
+
+v0.1.21 is a diagnostic build: int64 GPU kernels are disabled again, but vault context is limited to one note and 1500 characters to test whether the WebGPU buffer validation error depends on the 5477-token input.
