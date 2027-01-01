@@ -145,3 +145,6 @@ prototype methods `createBuffer`, `createBindGroup`, `setBindGroup` and
 `writeBuffer` while an answer runs. Ask errors include the last GPU events, the
 bind group labels and the tensor binding sizes, plus a count of small buffer
 allocations. Everything stays inside the page.
+The bind-group entries are read from Safari's nested
+`resource: { buffer, offset, size }` object; entries with a bound size below
+8 bytes are marked `ACHTUNG-kleine-Bindung` in the trace.

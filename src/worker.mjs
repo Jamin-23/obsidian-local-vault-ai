@@ -75,29 +75,38 @@ function installGpuTracing() {
       return true;
     };
 
-    wrap("GPUDevice", "createBuffer", (_self, args) => {
+    wrap("GPUDevice", "createBuffer", (_self, args, result) => {
       const descriptor = args[0] || {};
       const size = Number(descriptor.size);
       gpuBufferSizeCounts[size] = (gpuBufferSizeCounts[size] || 0) + 1;
-      pushGpuTrace(`createBuffer size=${descriptor.size} usage=${descriptor.usage}`);
+      pushGpuTrace(
+        `createBuffer size=${descriptor.size} usage=${descriptor.usage} ` +
+          `gpuBufferSize=${result && result.size}`,
+      );
     });
     wrap("GPUDevice", "createBindGroup", (_self, args, result) => {
       const descriptor = args[0] || {};
       const label = String(descriptor.label || "?");
+      let hasSmallBinding = false;
       const entries = (descriptor.entries || []).map((entry) => {
-        const bufferSize =
-          entry.buffer && typeof entry.buffer.size === "number" ? entry.buffer.size : "?";
-        const boundSize = entry.size === undefined ? bufferSize : entry.size;
-        return `${entry.binding}:${boundSize}B`;
+        const resource = entry.resource || entry;
+        const buffer = resource.buffer || entry.buffer;
+        const bufferSize = buffer && typeof buffer.size === "number" ? buffer.size : "?";
+        const boundSize = resource.size;
+        const offset = resource.offset === undefined ? 0 : resource.offset;
+        if (Number(boundSize) < 8 || Number(bufferSize) < 8) hasSmallBinding = true;
+        return `${entry.binding}:len=${bufferSize},size=${boundSize},off=${offset}`;
       });
-      const info = `BG label="${label}" entries=[${entries.join(",")}]`;
-      if (result) gpuBindGroupTrace.set(result, info);
-      pushGpuTrace(info);
+      const info = `BG "${label}" [${entries.join(" | ")}]`;
+      if (result) gpuBindGroupTrace.set(result, label);
+      pushGpuTrace(
+        (hasSmallBinding ? "ACHTUNG-kleine-Bindung " : "") + info,
+      );
     });
     wrap("GPUComputePassEncoder", "setBindGroup", (_self, args) => {
       const bindGroup = args[1];
-      const info = gpuBindGroupTrace.get(bindGroup) || "unbekannte BG";
-      pushGpuTrace(`setBindGroup index=${args[0]} ${info}`);
+      const label = gpuBindGroupTrace.get(bindGroup) || "unbekannte BG";
+      pushGpuTrace(`setBindGroup index=${args[0]} BG="${label}"`);
     });
     wrap("GPUQueue", "writeBuffer", (_self, args) => {
       const data = args[2];
