@@ -150,3 +150,5 @@ The bind-group entries are read from Safari's nested
 8 bytes are marked `ACHTUNG-kleine-Bindung` in the trace.
 Small bindings are also collected in a separate `GPU-kleine-Bindungen` list so
 they stay visible after the short rolling `GPU-Trace` window drops older events.
+
+The Transformers.js 4.3.2 dependency pins an older onnxruntime-web dev build. The package overrides it to the stable 1.31.1 release, so the worker and Transformers.js share the same ORT instance.
