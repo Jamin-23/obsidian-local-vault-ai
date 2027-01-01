@@ -160,3 +160,5 @@ v0.1.21 is a diagnostic build: int64 GPU kernels are disabled again, but vault c
 v0.1.22 restores the normal retrieval window and adds forceCpuNodeNames for /lm_head/num_logits_to_keep/Slice and /lm_head/MatMul_Quant. This bypasses only the final two WebGPU nodes while keeping all layers on WebGPU and int64 disabled.
 
 v0.1.23 also forces /model/layers.28/final_norm_layernorm/SkipLayerNorm to CPU alongside the final Slice and lm_head MatMul. This moves the GPU boundary one node earlier to test whether the persistent validation error sits after the final norm.
+
+v0.1.24 removes the CPU fallbacks and all four buffer cache mode overrides, returning to ORT defaults (storage bucket, uniform simple). The WebKit placeholder buffer is exactly one byte, matching the validation error: a destroyed buffer was still referenced. Caching instead of immediate wgpuBufferRelease should avoid that lifetime bug.
