@@ -176,3 +176,5 @@ v0.1.29 logs all destroyed buffer sizes and selectively protects buffers of size
 v0.1.30 tests lazyRelease for all four caches again, now with the 920-token context and the 303872-byte protection. lazyRelease delays release by one submit, much less memory than holding all buffers, and was previously only tested at 5477 tokens where memory was exhausted.
 
 v0.1.31 keeps lazyRelease but reduces the context from 1500 to 400 characters (the smallest non-empty excerpt allowed by findRelevantNotes), lowering the prefill token count and activation memory after the 920-token lazyRelease run still ended in a WebContent reload.
+
+v0.1.32 adds a GPUDevice.lost diagnostic handler. If the GPU process dies during prefill (possible iOS 27.2 watchdog at ~870-920 tokens), the dialog should now report the lost reason and message instead of silently being replaced. Context stays 400 characters and all caches stay lazyRelease.

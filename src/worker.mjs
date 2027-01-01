@@ -435,6 +435,19 @@ async function installLowMemoryWebGPUAdapter() {
                 pushGpuTrace("uncapturederror " + errorMessage(event.error));
               });
             } catch (_) {}
+            try {
+              if (device.lost && typeof device.lost.then === "function") {
+                device.lost.then((info) => {
+                  post({
+                    type: "error",
+                    stage: "ask",
+                    message:
+                      `GPU-Gerät verloren: reason=${info.reason}; message=${info.message}; ` +
+                      `Stufe=${debugStage}`,
+                  });
+                });
+              }
+            } catch (_) {}
             const originalCreateBuffer = device.createBuffer.bind(device);
             device.createBuffer = (bufferDescriptor) => {
               const size = bufferDescriptor && bufferDescriptor.size;
