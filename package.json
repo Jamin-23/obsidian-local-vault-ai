@@ -1,6 +1,6 @@
 {
   "name": "obsidian-local-vault-ai",
-  "version": "0.1.18",
+  "version": "0.1.19",
   "description": "Local, on-device question answering inside Obsidian on iPhone. No shortcut, no helper app, no cloud inference.",
   "main": "main.js",
   "scripts": {
@@ -27,7 +27,7 @@
     "fflate": "0.8.4"
   },
   "overrides": {
-    "onnxruntime-web": "1.31.1"
+    "onnxruntime-web": "1.33.0-dev.20261112-74f861c52"
   },
   "devDependencies": {
     "esbuild": "^0.28.2"
