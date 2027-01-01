@@ -33,6 +33,9 @@ let gpuSmallBindings = [];
 let gpuDestroyCount = 0;
 let gpuDestroyTail = [];
 const gpuDestroySizeCounts = Object.create(null);
+const GPU_PROTECTED_BUFFER_SIZES = new Set([303872]);
+let gpuProtectedBuffers = [];
+let gpuDestroyProtected = 0;
 const gpuBufferSizeCounts = Object.create(null);
 const gpuBindGroupTrace = new WeakMap();
 let debugStage = "Start";
@@ -81,6 +84,7 @@ function installGpuTracing() {
     wrap("GPUDevice", "createBuffer", (_self, args, result) => {
       const descriptor = args[0] || {};
       const size = Number(descriptor.size);
+      if (result && GPU_PROTECTED_BUFFER_SIZES.has(size)) gpuProtectedBuffers.push(result);
       gpuBufferSizeCounts[size] = (gpuBufferSizeCounts[size] || 0) + 1;
       pushGpuTrace(
         `createBuffer size=${descriptor.size} usage=${descriptor.usage} ` +
@@ -127,6 +131,11 @@ function installGpuTracing() {
     if (typeof originalBufferDestroy === "function") {
       globalThis.GPUBuffer.prototype.destroy = function (...args) {
         if (gpuTraceActive) {
+          if (GPU_PROTECTED_BUFFER_SIZES.has(this && this.size)) {
+            gpuDestroyProtected += 1;
+            if (gpuDestroyProtected <= 3) pushGpuTrace(`GPUBuffer.destroy geschützt size=${this && this.size}`);
+            return;
+          }
           gpuDestroyCount += 1;
           const destroySize = this && this.size;
           gpuDestroySizeCounts[destroySize] = (gpuDestroySizeCounts[destroySize] || 0) + 1;
@@ -619,6 +628,8 @@ async function answer(message) {
   gpuDestroyCount = 0;
   gpuDestroyTail = [];
   for (const key of Object.keys(gpuDestroySizeCounts)) delete gpuDestroySizeCounts[key];
+  gpuProtectedBuffers = [];
+  gpuDestroyProtected = 0;
   gpuTraceActive = true;
   if (!Array.isArray(message.messages) || message.messages.length === 0) {
     throw new Error("Keine Nachrichten für das Modell.");
@@ -743,6 +754,7 @@ scope.onmessage = (event) => {
         (sizeSummary ? ` | GPU-Buffer-Größen(<128B)=${sizeSummary}` : "") +
         ` | GPU-kleine-Bindungen=${gpuSmallBindings.length ? gpuSmallBindings.join(" || ") : "keine"}` +
         ` | GPU-Destroy-Aufrufe=${gpuDestroyCount}` +
+        ` | GPU-Destroy-geschützt=${gpuDestroyProtected}` +
         (gpuDestroyCount
           ? ` [${Object.entries(gpuDestroySizeCounts)
               .map(([size, count]) => `${size}B×${count}`)

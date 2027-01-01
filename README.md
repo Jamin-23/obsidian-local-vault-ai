@@ -170,3 +170,5 @@ v0.1.26 returns to disabled caches for speed and keeps every GPUBuffer created v
 v0.1.27 blocks GPUBuffer.prototype.destroy while an answer is running (reporting the count in diagnostics) and keeps references to all created buffers. The context is again limited to one note and 1500 characters (920 tokens) to avoid the memory crash seen with cache modes.
 
 v0.1.28 removes the destroy block and retained array and logs every GPUBuffer.destroy during the answer with size counts and the last 12 sizes. This identifies which buffer is destroyed before the validation error so it can be protected selectively.
+
+v0.1.29 logs all destroyed buffer sizes and selectively protects buffers of size 303872 (the f16 logits readback buffer) from destroy during an answer. This is the last buffer created before the validation error and becomes the placeholder.
