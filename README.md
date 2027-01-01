@@ -10,10 +10,10 @@ with WebGPU and `shader-f16`. This is not a claim about every iPhone or iPad.
 Desktop WebGPU compatibility is not part of this release.
 
 The 4B and 2B ONNX-OPT builds failed while loading their large decoder shards.
-The pure text Qwen3.5 0.8B export downloaded completely, but WebGPU session
-initialization still restarted WebKit even with capped adapter limits and
-low-memory session options. This release therefore uses Qwen3 0.6B ONNX-OPT:
-about 0.36 GB, with a largest shard of 355 MB.
+The pure text Qwen3.5 0.8B export downloaded completely, but its WebGPU session
+hit the iOS WebContent memory limit under the Asyncify runtime. This release
+therefore uses Qwen3 0.6B ONNX-OPT: about 0.36 GB, with a largest shard of
+355 MB.
 
 ## What it does
 
@@ -34,7 +34,7 @@ about 0.36 GB, with a largest shard of 355 MB.
 
 - No telemetry, analytics, ads, account, or cloud API.
 - Questions, prompts, note excerpts, and answers never leave the device.
-- The plugin JS and the ONNX runtime WebAssembly are included in `main.js`.
+- The plugin JS and both ONNX runtime WebAssembly builds are included in `main.js`.
   The only network requests are model-data downloads from `huggingface.co` when
   you press **Modell herunterladen**.
 - Loading a cached model and asking questions runs with a fetch guard that only
@@ -91,4 +91,15 @@ limits at 256 MiB. The largest initializer in the Qwen3 0.6B model is
 The WebGPU session also disables ORT's storage and uniform buffer caches,
 memory patterns and the CPU arena, and uses sequential execution with basic
 graph optimization. These settings reduce the temporary memory spike while
-the 469 MB q4f16 weights are moved from the cached file into GPU buffers.
+the 355 MB q4f16 weights are moved from the cached file into GPU buffers.
+
+### iOS 27 JSPI WebGPU runtime
+
+Transformers.js selects the Asyncify WebGPU build by default. Safari must
+optimize its very large rewritten functions at runtime, which adds hundreds of
+MB of memory pressure on iPhone. iOS 27 supports JSPI (JavaScript Promise
+Integration), so the worker detects `WebAssembly.Suspending` and `promising`
+and then loads the bundled JSPI runtime instead. Without JSPI support it falls
+back to the asyncify runtime. This follows the iOS Safari findings in
+https://qiita.com/sayo0127/items/df3c0fe1f98bc820e4c9 and transformers.js
+issue https://github.com/huggingface/transformers.js/issues/1835.

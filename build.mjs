@@ -28,6 +28,25 @@ console.log(
   `WebGPU wasm: ${(wasm.length / 1048576).toFixed(1)} MB -> ${(wasmGzip.length / 1048576).toFixed(1)} MB gzip`,
 );
 
+// Safari on iOS 27 supports JSPI. Unlike the Asyncify build, the smaller JSPI
+// runtime does not need Safari to compile huge rewritten functions, which
+// pushed the WebContent process over its memory limit on iPhone.
+const jspiWasmPath = path.join(
+  root,
+  "node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.jspi.wasm",
+);
+const jspiFactoryPath = path.join(
+  root,
+  "node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.jspi.mjs",
+);
+const jspiWasm = fs.readFileSync(jspiWasmPath);
+const jspiWasmGzip = gzipSync(jspiWasm, { level: 9 });
+fs.writeFileSync(".build/ort-wasm-simd-threaded.jspi.wasm.gz", jspiWasmGzip);
+fs.writeFileSync(".build/ort-wasm-simd-threaded.jspi.mjs.txt", fs.readFileSync(jspiFactoryPath));
+console.log(
+  `WebGPU JSPI wasm: ${(jspiWasm.length / 1048576).toFixed(1)} MB -> ${(jspiWasmGzip.length / 1048576).toFixed(1)} MB gzip`,
+);
+
 await esbuild.build({
   entryPoints: ["src/worker.mjs"],
   bundle: true,

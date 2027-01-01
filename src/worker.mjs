@@ -8,6 +8,8 @@ import {
 import { gunzipSync } from "fflate";
 import wasmGzip from "../.build/ort-wasm-simd-threaded.jsep.wasm.gz";
 import factorySource from "../.build/ort-wasm-simd-threaded.jsep.mjs.txt";
+import wasmJspiGzip from "../.build/ort-wasm-simd-threaded.jspi.wasm.gz";
+import factoryJspiSource from "../.build/ort-wasm-simd-threaded.jspi.mjs.txt";
 import { MODEL, MODEL_URL_PREFIX, modelFileUrl } from "./model.mjs";
 
 const scope = self;
@@ -18,6 +20,7 @@ let allowModelDownload = false;
 let progressAt = 0;
 let progressTotal = 0;
 let webgpuLimitsSummary = "";
+let webgpuRuntimeSummary = "";
 
 function errorMessage(error) {
   return error && error.message ? error.message : String(error);
@@ -43,9 +46,14 @@ function installBundledRuntime() {
   // Everything except the weights is in this plugin: the 28 MB WebGPU wasm is
   // gzip-compressed and embedded in the worker source. Give ORT local blob URLs
   // so its WebGPU factory never falls back to a CDN.
-  const wasmBytes = gunzipSync(wasmGzip);
+  const hasJspi =
+    typeof WebAssembly !== "undefined" &&
+    "Suspending" in WebAssembly &&
+    "promising" in WebAssembly;
+  webgpuRuntimeSummary = hasJspi ? "WebGPU-WASM: JSPI" : "WebGPU-WASM: Asyncify";
+  const wasmBytes = gunzipSync(hasJspi ? wasmJspiGzip : wasmGzip);
   const factoryUrl = URL.createObjectURL(
-    new Blob([factorySource], { type: "text/javascript" }),
+    new Blob([hasJspi ? factoryJspiSource : factorySource], { type: "text/javascript" }),
   );
   const wasmUrl = URL.createObjectURL(
     new Blob([wasmBytes], { type: "application/wasm" }),
@@ -229,8 +237,10 @@ async function installLowMemoryWebGPUAdapter() {
   if (!adapter) throw new Error("Kein WebGPU-Adapter verfügbar.");
   const before = adapter.limits;
   webgpuLimitsSummary =
-    `Adapter-Limits: maxBufferSize=${before.maxBufferSize}, ` +
-    `maxStorageBufferBindingSize=${before.maxStorageBufferBindingSize}`;
+    `Adapter-Limits vor Cap: maxBufferSize=${before.maxBufferSize}, ` +
+    `maxStorageBufferBindingSize=${before.maxStorageBufferBindingSize}; ` +
+    `angefordert: maxBufferSize=${Math.min(Number(before.maxBufferSize), WEBGPU_LIMIT_CAP)}, ` +
+    `maxStorageBufferBindingSize=${Math.min(Number(before.maxStorageBufferBindingSize), WEBGPU_LIMIT_CAP)}`;
   const cappedLimits = new Proxy(before, {
     get(target, property) {
       const value = Reflect.get(target, property, target);
@@ -344,7 +354,8 @@ scope.onmessage = (event) => {
   const message = event.data || {};
   if (message.type === "load") {
     ensureLoaded(!!message.allowDownload).catch((error) => {
-      const detail = webgpuLimitsSummary ? ` (${webgpuLimitsSummary})` : "";
+      const detailParts = [webgpuRuntimeSummary, webgpuLimitsSummary].filter(Boolean);
+      const detail = detailParts.length ? ` (${detailParts.join("; ")})` : "";
       post({
         type: "error",
         requestId: message.requestId,
