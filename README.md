@@ -87,3 +87,8 @@ rejected with `RangeError: Out of memory`. The worker therefore supplies ORT
 with the adapter through `env.backends.onnx.webgpu.adapter` and caps those two
 limits at 256 MiB. The largest initializer in the Qwen3.5 0.8B text model is
 127,139,840 bytes, so all weight buffers still fit under the cap.
+
+The WebGPU session also disables ORT's storage and uniform buffer caches,
+memory patterns and the CPU arena, and uses sequential execution with basic
+graph optimization. These settings reduce the temporary memory spike while
+the 469 MB q4f16 weights are moved from the cached file into GPU buffers.

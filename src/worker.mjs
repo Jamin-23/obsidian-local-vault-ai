@@ -203,6 +203,22 @@ async function prefetchGenerationConfig() {
 // "RangeError: Out of memory". The largest 0.8B initializer is 127,139,840
 // bytes, so a 256 MiB cap still fits every weight buffer.
 const WEBGPU_LIMIT_CAP = 256 * 1024 * 1024;
+const WEBGPU_SESSION_OPTIONS = Object.freeze({
+  executionProviders: [
+    {
+      name: "webgpu",
+      storageBufferCacheMode: "disabled",
+      uniformBufferCacheMode: "disabled",
+      queryResolveBufferCacheMode: "disabled",
+      defaultBufferCacheMode: "disabled",
+    },
+  ],
+  enableMemPattern: false,
+  enableCpuMemArena: false,
+  enableGraphCapture: false,
+  executionMode: "sequential",
+  graphOptimizationLevel: "basic",
+});
 
 async function installLowMemoryWebGPUAdapter() {
   const webgpu = env.backends.onnx?.webgpu;
@@ -250,6 +266,7 @@ async function ensureLoaded(canDownload) {
           revision: MODEL.revision,
           dtype: "q4f16",
           device: "webgpu",
+          session_options: WEBGPU_SESSION_OPTIONS,
           progress_callback: (message) => progress(message, "model"),
         });
       }
