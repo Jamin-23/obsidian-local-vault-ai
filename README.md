@@ -164,3 +164,5 @@ v0.1.23 also forces /model/layers.28/final_norm_layernorm/SkipLayerNorm to CPU a
 v0.1.24 removes the CPU fallbacks and all four buffer cache mode overrides, returning to ORT defaults (storage bucket, uniform simple). The WebKit placeholder buffer is exactly one byte, matching the validation error: a destroyed buffer was still referenced. Caching instead of immediate wgpuBufferRelease should avoid that lifetime bug.
 
 v0.1.25 uses lazyRelease for all four WebGPU buffer cache types. This postpones wgpuBufferRelease until after submission, avoiding the destroyed-buffer placeholder error without retaining the very large default bucket cache that hung the run.
+
+v0.1.26 returns to disabled caches for speed and keeps every GPUBuffer created via device.createBuffer alive in gpuRetainedBuffers during an answer. This prevents the JS wrapper from being finalized (WebKit placeholder buffer) when ORT releases its own reference. The array resets on the next ask.

@@ -30,6 +30,7 @@ let gpuTrace = [];
 let gpuTraceActive = false;
 let gpuTraceInstalled = "";
 let gpuSmallBindings = [];
+let gpuRetainedBuffers = [];
 const gpuBufferSizeCounts = Object.create(null);
 const gpuBindGroupTrace = new WeakMap();
 let debugStage = "Start";
@@ -78,6 +79,7 @@ function installGpuTracing() {
     wrap("GPUDevice", "createBuffer", (_self, args, result) => {
       const descriptor = args[0] || {};
       const size = Number(descriptor.size);
+      if (result) gpuRetainedBuffers.push(result);
       gpuBufferSizeCounts[size] = (gpuBufferSizeCounts[size] || 0) + 1;
       pushGpuTrace(
         `createBuffer size=${descriptor.size} usage=${descriptor.usage} ` +
@@ -352,10 +354,10 @@ const WEBGPU_SESSION_OPTIONS = Object.freeze({
   executionProviders: [
     {
       name: "webgpu",
-      storageBufferCacheMode: "lazyRelease",
-      uniformBufferCacheMode: "lazyRelease",
-      queryResolveBufferCacheMode: "lazyRelease",
-      defaultBufferCacheMode: "lazyRelease",
+      storageBufferCacheMode: "disabled",
+      uniformBufferCacheMode: "disabled",
+      queryResolveBufferCacheMode: "disabled",
+      defaultBufferCacheMode: "disabled",
     },
   ],
   enableMemPattern: false,
@@ -598,6 +600,7 @@ async function answer(message) {
   if (!model || !tokenizer) throw new Error("Modell ist nicht geladen.");
   gpuTrace = [];
   gpuSmallBindings = [];
+  gpuRetainedBuffers = [];
   gpuTraceActive = true;
   if (!Array.isArray(message.messages) || message.messages.length === 0) {
     throw new Error("Keine Nachrichten für das Modell.");
