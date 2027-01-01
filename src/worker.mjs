@@ -27,6 +27,11 @@ let webgpuRuntimeSummary = "";
 let wasmMemorySummary = "";
 let externalDataSummary = "";
 let answerSummary = "";
+let gpuTrace = [];
+let gpuTraceActive = false;
+let gpuTraceInstalled = "";
+const gpuBufferSizeCounts = Object.create(null);
+const gpuBindGroupTrace = new WeakMap();
 let debugStage = "Start";
 
 function errorMessage(error) {
@@ -35,6 +40,76 @@ function errorMessage(error) {
 
 function post(message) {
   scope.postMessage(message);
+}
+
+function pushGpuTrace(line) {
+  if (!gpuTraceActive) return;
+  gpuTrace.push(String(line).slice(0, 700));
+  if (gpuTrace.length > 120) gpuTrace.splice(0, gpuTrace.length - 120);
+}
+
+function installGpuTracing() {
+  if (gpuTraceInstalled) return;
+  if (typeof globalThis.GPUDevice === "undefined") {
+    gpuTraceInstalled = "GPUDevice global fehlt";
+    return;
+  }
+  try {
+    const wrap = (ctorName, methodName, after) => {
+      const proto = globalThis[ctorName] && globalThis[ctorName].prototype;
+      if (!proto || typeof proto[methodName] !== "function") return false;
+      const original = proto[methodName];
+      proto[methodName] = function (...args) {
+        let result;
+        try {
+          result = original.apply(this, args);
+        } catch (error) {
+          pushGpuTrace(`${ctorName}.${methodName} THROW ${errorMessage(error)}`);
+          throw error;
+        }
+        try {
+          after(this, args, result);
+        } catch (_) {}
+        return result;
+      };
+      return true;
+    };
+
+    wrap("GPUDevice", "createBuffer", (_self, args) => {
+      const descriptor = args[0] || {};
+      const size = Number(descriptor.size);
+      gpuBufferSizeCounts[size] = (gpuBufferSizeCounts[size] || 0) + 1;
+      pushGpuTrace(`createBuffer size=${descriptor.size} usage=${descriptor.usage}`);
+    });
+    wrap("GPUDevice", "createBindGroup", (_self, args, result) => {
+      const descriptor = args[0] || {};
+      const label = String(descriptor.label || "?");
+      const entries = (descriptor.entries || []).map((entry) => {
+        const bufferSize =
+          entry.buffer && typeof entry.buffer.size === "number" ? entry.buffer.size : "?";
+        const boundSize = entry.size === undefined ? bufferSize : entry.size;
+        return `${entry.binding}:${boundSize}B`;
+      });
+      const info = `BG label="${label}" entries=[${entries.join(",")}]`;
+      if (result) gpuBindGroupTrace.set(result, info);
+      pushGpuTrace(info);
+    });
+    wrap("GPUComputePassEncoder", "setBindGroup", (_self, args) => {
+      const bindGroup = args[1];
+      const info = gpuBindGroupTrace.get(bindGroup) || "unbekannte BG";
+      pushGpuTrace(`setBindGroup index=${args[0]} ${info}`);
+    });
+    wrap("GPUQueue", "writeBuffer", (_self, args) => {
+      const data = args[2];
+      const bytes = data && typeof data.byteLength === "number" ? data.byteLength : "?";
+      if (Number(bytes) < 16) {
+        pushGpuTrace(`writeBuffer bytes=${bytes} at=${args[1]}`);
+      }
+    });
+    gpuTraceInstalled = "installiert";
+  } catch (error) {
+    gpuTraceInstalled = "FEHLER: " + errorMessage(error);
+  }
 }
 
 function installSharedMemoryFallback() {
@@ -79,6 +154,7 @@ function installSharedMemoryFallback() {
 
 function installBundledRuntime() {
   installSharedMemoryFallback();
+  installGpuTracing();
   env.allowLocalModels = false;
   env.remoteHost = "https://huggingface.co/";
   env.remotePathTemplate = "{model}/resolve/{revision}/";
@@ -314,6 +390,11 @@ async function installLowMemoryWebGPUAdapter() {
           try {
             const device = await originalRequestDevice(descriptor);
             debugStage = "requestDevice erfolgreich";
+            try {
+              device.addEventListener("uncapturederror", (event) => {
+                pushGpuTrace("uncapturederror " + errorMessage(event.error));
+              });
+            } catch (_) {}
             const originalCreateBuffer = device.createBuffer.bind(device);
             device.createBuffer = (bufferDescriptor) => {
               const size = bufferDescriptor && bufferDescriptor.size;
@@ -502,6 +583,8 @@ async function ensureLoaded(canDownload) {
 
 async function answer(message) {
   if (!model || !tokenizer) throw new Error("Modell ist nicht geladen.");
+  gpuTrace = [];
+  gpuTraceActive = true;
   if (!Array.isArray(message.messages) || message.messages.length === 0) {
     throw new Error("Keine Nachrichten für das Modell.");
   }
@@ -614,6 +697,17 @@ scope.onmessage = (event) => {
             String(current.stack).replace(/\s+/g, " ").slice(0, 1800);
         }
       }
+      const sizeSummary = Object.entries(gpuBufferSizeCounts)
+        .filter(([size]) => Number(size) < 128)
+        .sort((left, right) => Number(left[0]) - Number(right[0]))
+        .slice(0, 20)
+        .map(([size, count]) => `${size}B×${count}`)
+        .join(",");
+      const trace = gpuTrace.slice(-24).join(" || ");
+      const gpuDetail =
+        ` | GPU-Trace-Installation=${gpuTraceInstalled}` +
+        (sizeSummary ? ` | GPU-Buffer-Größen(<128B)=${sizeSummary}` : "") +
+        (trace ? ` | GPU-Trace=${trace}` : "");
       post({
         type: "error",
         requestId: message.requestId,
@@ -622,6 +716,7 @@ scope.onmessage = (event) => {
           errorMessage(error) +
           (answerSummary ? ` | ${answerSummary}` : "") +
           ` | Stufe: ${debugStage}` +
+          gpuDetail +
           stack,
       });
     });

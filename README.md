@@ -139,3 +139,9 @@ On iPhone WebGPU, the 8-byte scalar binding failed validation with
 explicit int64 Tensor with shape `[1]` to `model.generate` instead, equal in
 meaning but with one explicit dimension. Ask failures include the tokenizer
 shapes and the stack so further runtime issues can be located.
+
+To locate a WebGPU binding validation failure, the worker wraps the GPU device
+prototype methods `createBuffer`, `createBindGroup`, `setBindGroup` and
+`writeBuffer` while an answer runs. Ask errors include the last GPU events, the
+bind group labels and the tensor binding sizes, plus a count of small buffer
+allocations. Everything stays inside the page.
