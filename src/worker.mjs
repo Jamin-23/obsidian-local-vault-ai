@@ -3,7 +3,6 @@ import {
   AutoModelForCausalLM,
   PreTrainedTokenizer,
   TextStreamer,
-  Tensor,
   env,
 } from "@huggingface/transformers";
 import { env as onnxEnv } from "onnxruntime-web/webgpu";
@@ -367,7 +366,10 @@ const WEBGPU_SESSION_OPTIONS = Object.freeze({
   // Qwen3 0.6B ties its embedding and output weights. ORT's WebGPU
   // ConstantFolding materializes a second copy in wasm memory and on the GPU,
   // which exhausts an iOS WebContent process (onnxruntime issue #33793).
-  extra: { "optimization.disable_specified_optimizers": "ConstantFolding" },
+  extra: {
+    "optimization.disable_specified_optimizers": "ConstantFolding",
+    "ep.webgpuexecutionprovider.enableInt64": "1",
+  },
 });
 
 async function installLowMemoryWebGPUAdapter() {
@@ -621,7 +623,7 @@ async function answer(message) {
     : "fehlt";
   answerSummary =
     `Eingaben=${Object.keys(inputs).join(",")}; input_ids=${inputIdShape}; ` +
-    `attention_mask=${maskShape}; num_logits_to_keep=int64[1]`;
+    `attention_mask=${maskShape}; num_logits_to_keep=automatisch(int64[])`;
   if (inputTokens > MODEL.maxInputTokens) {
     throw new Error(
       `Eingabe zu lang: ${inputTokens} Tokens, erlaubt sind ${MODEL.maxInputTokens}. Kürzere Frage oder weniger Auszüge verwenden.`,
@@ -649,7 +651,6 @@ async function answer(message) {
     max_new_tokens: message.maxNewTokens || MODEL.maxNewTokens,
     do_sample: false,
     streamer,
-    num_logits_to_keep: new Tensor("int64", [1n], [1]),
   });
   debugStage = "generate erfolgreich";
   const sequenceLength = Number(output.dims.at(-1) ?? inputTokens);
