@@ -352,6 +352,10 @@ const WEBGPU_SESSION_OPTIONS = Object.freeze({
   executionProviders: [
     {
       name: "webgpu",
+      forceCpuNodeNames: [
+        "/lm_head/num_logits_to_keep/Slice",
+        "/lm_head/MatMul_Quant",
+      ],
       storageBufferCacheMode: "disabled",
       uniformBufferCacheMode: "disabled",
       queryResolveBufferCacheMode: "disabled",

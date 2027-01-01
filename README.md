@@ -156,3 +156,5 @@ The Transformers.js 4.3.2 dependency pins an older onnxruntime-web dev build. Fr
 v0.1.20 enables the WebGPU provider option ep.webgpuexecutionprovider.enableInt64 via session extra, so the int64 Neg/Unsqueeze path for num_logits_to_keep runs on GPU. The manual int64[1] shape override was removed; Transformers.js sets the documented scalar int64 [] input itself.
 
 v0.1.21 is a diagnostic build: int64 GPU kernels are disabled again, but vault context is limited to one note and 1500 characters to test whether the WebGPU buffer validation error depends on the 5477-token input.
+
+v0.1.22 restores the normal retrieval window and adds forceCpuNodeNames for /lm_head/num_logits_to_keep/Slice and /lm_head/MatMul_Quant. This bypasses only the final two WebGPU nodes while keeping all layers on WebGPU and int64 disabled.

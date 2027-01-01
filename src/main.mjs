@@ -218,10 +218,7 @@ class AskModal extends Modal {
     this.metaEl.textContent = "";
     this.statusEl.textContent = "Suche im Vault…";
     try {
-      const result = await findRelevantNotes(this.app, question, {
-        maxNotes: 1,
-        maxContextChars: 1500,
-      });
+      const result = await findRelevantNotes(this.app, question);
       this.lastResult = result;
       if (result.notes.length === 0) {
         this.answerEl.hidden = false;
