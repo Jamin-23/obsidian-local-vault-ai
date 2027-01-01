@@ -104,6 +104,13 @@ back to the asyncify runtime. This follows the iOS Safari findings in
 https://qiita.com/sayo0127/items/df3c0fe1f98bc820e4c9 and transformers.js
 issue https://github.com/huggingface/transformers.js/issues/1835.
 
+The threaded ONNX wasm glue creates a shared `WebAssembly.Memory` with a 4 GB
+declared maximum. On some iPad/iPhone Safari versions that constructor throws
+`RangeError: Out of memory` before any backend can initialize (lmlite PR 127).
+The worker wraps `WebAssembly.Memory` and retries shared memories with a smaller
+maximum: 4 GB, 2 GB, 1 GB, then 512 MB. The accepted maximum is shown in error
+diagnostics. https://github.com/decitre/lmlite/pull/127.
+
 ### Tied weights and ConstantFolding
 
 Qwen3 0.6B ties its input embedding to the output projection. On the WebGPU

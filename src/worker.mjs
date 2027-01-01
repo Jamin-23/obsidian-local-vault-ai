@@ -22,6 +22,7 @@ let progressAt = 0;
 let progressTotal = 0;
 let webgpuLimitsSummary = "";
 let webgpuRuntimeSummary = "";
+let wasmMemorySummary = "";
 let debugStage = "Start";
 
 function errorMessage(error) {
@@ -32,7 +33,48 @@ function post(message) {
   scope.postMessage(message);
 }
 
+function installSharedMemoryFallback() {
+  if (typeof WebAssembly === "undefined" || !WebAssembly.Memory) return;
+  const NativeMemory = WebAssembly.Memory;
+  try {
+    WebAssembly.Memory = new Proxy(NativeMemory, {
+      construct(target, args) {
+        const descriptor = args[0] || {};
+        if (!descriptor.shared || !descriptor.maximum) {
+          return Reflect.construct(target, args);
+        }
+        const requestedMaximum = Number(descriptor.maximum);
+        const candidates = [65536, 32768, 16384, 8192].filter(
+          (maximum) => maximum <= requestedMaximum,
+        );
+        let lastError = null;
+        for (const maximum of candidates) {
+          try {
+            const memory = Reflect.construct(target, [
+              { ...descriptor, maximum },
+            ]);
+            wasmMemorySummary =
+              `Shared WebAssembly.Memory: maximum=${maximum} Seiten ` +
+              `(${maximum * 64 / 1024} MiB) akzeptiert`;
+            debugStage = "WASM Shared Memory " + maximum + " Seiten akzeptiert";
+            return memory;
+          } catch (error) {
+            lastError = error;
+            wasmMemorySummary =
+              `Shared WebAssembly.Memory: maximum=${maximum} Seiten abgelehnt: ` +
+              errorMessage(error);
+          }
+        }
+        throw lastError;
+      },
+    });
+  } catch (error) {
+    wasmMemorySummary = "Shared-Memory-Wrapper fehlgeschlagen: " + errorMessage(error);
+  }
+}
+
 function installBundledRuntime() {
+  installSharedMemoryFallback();
   env.allowLocalModels = false;
   env.remoteHost = "https://huggingface.co/";
   env.remotePathTemplate = "{model}/resolve/{revision}/";
@@ -410,7 +452,11 @@ scope.onmessage = (event) => {
   const message = event.data || {};
   if (message.type === "load") {
     ensureLoaded(!!message.allowDownload).catch((error) => {
-      const detailParts = [webgpuRuntimeSummary, webgpuLimitsSummary].filter(Boolean);
+      const detailParts = [
+        webgpuRuntimeSummary,
+        wasmMemorySummary,
+        webgpuLimitsSummary,
+      ].filter(Boolean);
       let stack = "";
       for (let current = error, depth = 0; current && depth < 3; current = current.cause, depth += 1) {
         if (current.stack) {
