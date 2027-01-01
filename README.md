@@ -70,3 +70,11 @@ Transformers.js 4.3.2 omits the revision in its tokenizer metadata lookup, so
 branch. The worker therefore loads `tokenizer.json` and `tokenizer_config.json`
 directly from the pinned commit URL (`modelFileUrl`) and caches them under that
 exact URL. This keeps every downloaded byte on the tested revision.
+
+### generation_config.json prefetch
+
+The Hugging Face CDN sometimes omits `content-length` for small JSON files.
+Transformers.js 4.3.2 then makes a Range metadata probe, which stalled on
+`generation_config.json` in iOS WebKit. During an allowed download the worker
+therefore fetches this 120-byte file first and caches a response with an
+explicit `content-length`, so the normal model loader takes its fast path.

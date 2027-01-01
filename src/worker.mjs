@@ -171,6 +171,32 @@ async function loadPinnedTokenizer() {
   return new PreTrainedTokenizer(tokenizerJSON, tokenizerConfig);
 }
 
+// The HF CDN can omit Content-Length for small JSON files. When it does,
+// Transformers.js falls into a Range metadata probe before reading the file,
+// which stalled at generation_config.json on iOS. Cache this tiny file first
+// with an explicit Content-Length so getModelFile takes its normal fast path.
+async function prefetchGenerationConfig() {
+  const file = "generation_config.json";
+  const url = modelFileUrl(file);
+  post({ type: "progress", phase: "model", status: "download", file });
+  const response = await fetch(url);
+  if (!response.ok) {
+    throw new Error(`Konfigurations-Download fehlgeschlagen (${response.status}): ${file}`);
+  }
+  const text = await response.text();
+  JSON.parse(text);
+  const cache = await caches.open(MODEL.cacheName);
+  await cache.put(
+    url,
+    new Response(text, {
+      headers: {
+        "content-type": "application/json; charset=utf-8",
+        "content-length": String(new TextEncoder().encode(text).byteLength),
+      },
+    }),
+  );
+}
+
 async function ensureLoaded(canDownload) {
   if (model && tokenizer) return;
   if (loading) return loading;
@@ -181,6 +207,7 @@ async function ensureLoaded(canDownload) {
         tokenizer = await loadPinnedTokenizer();
         post({ type: "progress", phase: "tokenizer", status: "ready" });
       }
+      if (canDownload) await prefetchGenerationConfig();
       if (!model) {
         model = await Qwen3_5ForCausalLM.from_pretrained(MODEL.repo, {
           revision: MODEL.revision,
